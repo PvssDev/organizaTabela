@@ -1,0 +1,2112 @@
+const DB_NAME = 'organiza-local-db';
+const DB_VERSION = 2;
+
+const ICONS = {
+  check: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+  x: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  plus: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+  minus: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+  chevLeft: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`,
+  chevRight: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`,
+  trash: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>`,
+
+  // Category icons
+  droplet: `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>`,
+  bottle: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v3l2 3v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V9l2-3V3z"/><line x1="8" y1="13" x2="16" y2="13"/></svg>`,
+  cup: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/></svg>`,
+  dumbbell: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M4 9v6M20 9v6M6.5 12h11"/></svg>`,
+  book: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+  zap: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+  utensils: `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>`,
+  coffee: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/></svg>`,
+  apple: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.94c1.5 0 2.75 1.06 4 1.06 3 0 6-8 6-12.22A4.91 4.91 0 0 0 17 5c-2.22 0-4 1.44-5 2-1-.56-2.78-2-5-2a4.9 4.9 0 0 0-5 4.78C2 14 5 22 8 22c1.25 0 2.5-1.06 4-1.06Z"/><path d="M10 2c1 .5 2 2 2 5"/></svg>`,
+  sun: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`,
+  moon: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`,
+  sparkles: `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 12l-6.1 3.2L12 21l-1.9-5.8L4 12l6.1-3.2L12 3z"/></svg>`,
+  activity: `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`,
+
+  // Leisure & picker icons
+  volei: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 6.6c4 2.4 8.8 2.4 12.8 0"/><path d="M5.6 17.4c4-2.4 8.8-2.4 12.8 0"/></svg>`,
+  skate: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(-20 12 12)"><rect x="2.5" y="9" width="19" height="4" rx="2"/><circle cx="7.5" cy="16" r="1.8" fill="currentColor" stroke="none"/><circle cx="16.5" cy="16" r="1.8" fill="currentColor" stroke="none"/></g></svg>`,
+  music: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
+  bike: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm-3 11.5L9 9l4 1 3-3"/></svg>`,
+  gamepad: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15" cy="13" r="1"/><circle cx="18" cy="11" r="1"/><rect x="2" y="6" width="20" height="12" rx="4"/></svg>`,
+  film: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="7" y1="4" x2="7" y2="20"/><line x1="17" y1="4" x2="17" y2="20"/><line x1="2" y1="12" x2="22" y2="12"/></svg>`,
+  waves: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg>`,
+  compass: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`,
+  camera: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`,
+  trophy: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
+
+  // Reminder icons
+  bell: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
+  pin: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`,
+  flag: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`,
+  star: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+  bookmark: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>`,
+  sunBright: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`,
+  zzz: `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h5l-5 6h5"/><path d="M11 11h5l-5 5h5"/><path d="M17 4h4l-4 4h4"/></svg>`
+};
+
+const SLEEP_GOAL_MINUTES = 480; // 8 horas
+
+const MEAL_SCHEDULE = [
+  { key: 'Café da manhã', time: '07:00' },
+  { key: 'Lanche 1', time: '10:00' },
+  { key: 'Almoço', time: '12:30' },
+  { key: 'Lanche 2', time: '15:00' },
+  { key: 'Jantar', time: '19:00' }
+];
+
+// 3 manhã, 3 tarde, 2 noite
+const WATER_SCHEDULE = [
+  { id: 'm1', period: 'Manhã', time: '08:00' },
+  { id: 'm2', period: 'Manhã', time: '09:30' },
+  { id: 'm3', period: 'Manhã', time: '11:00' },
+  { id: 't1', period: 'Tarde', time: '13:30' },
+  { id: 't2', period: 'Tarde', time: '15:30' },
+  { id: 't3', period: 'Tarde', time: '17:30' },
+  { id: 'n1', period: 'Noite', time: '19:30' },
+  { id: 'n2', period: 'Noite', time: '21:00' }
+];
+
+const HABIT_PERIODS = [
+  { id: 'manha', label: 'Manhã', startMin: 6 * 60, endMin: 11 * 60 + 59 },
+  { id: 'tarde', label: 'Tarde', startMin: 12 * 60, endMin: 17 * 60 + 59 },
+  { id: 'noite', label: 'Noite', startMin: 18 * 60, endMin: 23 * 60 + 59 }
+];
+
+const NOTIF_FIRED_KEY = 'organiza_notif_fired_v1';
+const NOTIF_LOG_KEY = 'organiza_notif_log_v1';
+const MAX_NOTIF_LOG = 50;
+
+const HABITS = [
+  { key: 'Malhar', label: 'Malhar', color: '#10b981', icon: 'dumbbell', points: 4 },
+  { key: 'Estudar', label: 'Estudar', color: '#f97316', icon: 'book', points: 5 },
+  { key: 'Creatina', label: 'Creatina', color: '#8b5cf6', icon: 'zap', points: 2 }
+];
+
+const MEALS = [
+  { key: 'Café da manhã', label: 'Café da manhã', color: '#f59e0b', icon: 'coffee', points: 2 },
+  { key: 'Lanche 1', label: 'Lanche 1', color: '#14b8a6', icon: 'apple', points: 1 },
+  { key: 'Almoço', label: 'Almoço', color: '#10b981', icon: 'sun', points: 3 },
+  { key: 'Lanche 2', label: 'Lanche 2', color: '#0ea5e9', icon: 'apple', points: 1 },
+  { key: 'Jantar', label: 'Jantar', color: '#6366f1', icon: 'moon', points: 3 }
+];
+
+const WATER_MAX_POINTS = 10;
+const SLEEP_MAX_POINTS = 5;
+const MAX_DAILY_POINTS =
+  HABITS.reduce((s, h) => s + h.points, 0) +
+  MEALS.reduce((s, m) => s + m.points, 0) +
+  WATER_MAX_POINTS +
+  SLEEP_MAX_POINTS; // 11 + 10 + 10 + 5 = 36 pts
+
+const DEFAULT_LEISURE = [
+  { key: 'Vôlei', label: 'Vôlei', icon: 'volei', color: '#2563eb' },
+  { key: 'Skate', label: 'Skate', icon: 'skate', color: '#0f172a' },
+  { key: 'Festa', label: 'Festa', icon: 'music', color: '#ec4899' }
+];
+
+const LEISURE_ICON_CHOICES = ['volei', 'skate', 'music', 'bike', 'gamepad', 'film', 'waves', 'compass', 'camera', 'trophy'];
+const REMINDER_ICON_CHOICES = ['bell', 'pin', 'flag', 'star', 'bookmark'];
+const COLOR_CHOICES = ['#ec4899', '#2563eb', '#10b981', '#f97316', '#8b5cf6', '#0f172a', '#ef4444', '#14b8a6'];
+
+const AREAS = ['Acadêmico', 'Profissional', 'Pessoal', 'Financeiro'];
+
+const state = {
+  tab: 'hoje',
+  calMode: 'mensal',
+  selectedDate: toISODate(new Date()),
+  daysCache: {},
+  areasCache: {},
+  customLeisure: [],
+  hiddenDefaultLeisure: [],
+  sleepState: { isSleeping: false, startIso: null, targetDate: null },
+  lastHeroPct: null,
+  lastWaterPct: null,
+  lastBarDate: null,
+  waterNewType: null,
+  lastToggled: null,
+  animateView: false,
+  showAllReminders: false,
+  modal: null // { type: 'add-leisure' | 'day-detail' | 'notifications', date?: string }
+};
+
+function haptic(ms = 12) {
+  try {
+    if (navigator.vibrate) navigator.vibrate(ms);
+  } catch {}
+}
+
+function toISODate(d) {
+  const tzOffset = d.getTimezoneOffset() * 60000;
+  return new Date(d.getTime() - tzOffset).toISOString().slice(0, 10);
+}
+
+function parseISODate(str) {
+  const [y, m, d] = str.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function formatDatePt(str) {
+  const d = parseISODate(str);
+  return {
+    main: d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' }),
+    sub: d.toLocaleDateString('pt-BR', { weekday: 'long', year: 'numeric' })
+  };
+}
+
+function getAllLeisureItems() {
+  return [
+    ...DEFAULT_LEISURE.filter((d) => !state.hiddenDefaultLeisure.includes(d.key)),
+    ...state.customLeisure
+  ];
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('days')) {
+        db.createObjectStore('days', { keyPath: 'date' });
+      }
+      if (!db.objectStoreNames.contains('areas')) {
+        db.createObjectStore('areas', { keyPath: 'name' });
+      }
+      if (!db.objectStoreNames.contains('settings')) {
+        db.createObjectStore('settings', { keyPath: 'key' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function normalizeDay(raw, dateStr) {
+  if (!raw) {
+    return {
+      date: dateStr,
+      habits: {},
+      meals: {},
+      bottleCount: 0,
+      cups: 0,
+      leisure: {},
+      reminders: []
+    };
+  }
+  // Migrate legacy bottles object -> bottleCount
+  let bottleCount = typeof raw.bottleCount === 'number' ? raw.bottleCount : 0;
+  if (typeof raw.bottleCount !== 'number' && raw.bottles && typeof raw.bottles === 'object') {
+    bottleCount = Object.values(raw.bottles).filter(Boolean).length;
+  }
+  return {
+    date: dateStr,
+    habits: raw.habits || {},
+    meals: raw.meals || {},
+    bottleCount,
+    cups: typeof raw.cups === 'number' ? raw.cups : 0,
+    leisure: raw.leisure || {},
+    reminders: Array.isArray(raw.reminders) ? raw.reminders : [],
+    sleepSessions: Array.isArray(raw.sleepSessions) ? raw.sleepSessions : []
+  };
+}
+
+async function loadSettings() {
+  const db = await openDB();
+  return new Promise((resolve) => {
+    const tx = db.transaction('settings', 'readonly');
+    const req = tx.objectStore('settings').getAll();
+    req.onsuccess = () => {
+      for (const row of req.result || []) {
+        if (row.key === 'customLeisure' && Array.isArray(row.value)) {
+          state.customLeisure = row.value;
+        }
+        if (row.key === 'hiddenDefaultLeisure' && Array.isArray(row.value)) {
+          state.hiddenDefaultLeisure = row.value;
+        }
+        if (row.key === 'sleepState' && row.value && typeof row.value === 'object') {
+          state.sleepState = row.value;
+        }
+      }
+      resolve();
+    };
+    req.onerror = () => resolve();
+  });
+}
+
+async function saveSleepState() {
+  const db = await openDB();
+  return new Promise((resolve) => {
+    const tx = db.transaction('settings', 'readwrite');
+    tx.objectStore('settings').put({ key: 'sleepState', value: state.sleepState });
+    tx.oncomplete = () => resolve();
+  });
+}
+
+async function saveLeisureSettings() {
+  const db = await openDB();
+  return new Promise((resolve) => {
+    const tx = db.transaction('settings', 'readwrite');
+    const store = tx.objectStore('settings');
+    store.put({ key: 'customLeisure', value: state.customLeisure });
+    store.put({ key: 'hiddenDefaultLeisure', value: state.hiddenDefaultLeisure });
+    tx.oncomplete = () => resolve();
+  });
+}
+
+async function getDay(dateStr) {
+  if (state.daysCache[dateStr]) return state.daysCache[dateStr];
+  const db = await openDB();
+  return new Promise((resolve) => {
+    const tx = db.transaction('days', 'readonly');
+    const req = tx.objectStore('days').get(dateStr);
+    req.onsuccess = () => {
+      const data = normalizeDay(req.result, dateStr);
+      state.daysCache[dateStr] = data;
+      resolve(data);
+    };
+  });
+}
+
+async function saveDay(dayData) {
+  const normalized = normalizeDay(dayData, dayData.date);
+  state.daysCache[normalized.date] = normalized;
+  const db = await openDB();
+  return new Promise((resolve) => {
+    const tx = db.transaction('days', 'readwrite');
+    tx.objectStore('days').put(normalized);
+    tx.oncomplete = () => resolve();
+  });
+}
+
+async function getAllDays() {
+  const db = await openDB();
+  return new Promise((resolve) => {
+    const tx = db.transaction('days', 'readonly');
+    const req = tx.objectStore('days').getAll();
+    req.onsuccess = () => {
+      const map = {};
+      for (const item of req.result) {
+        const norm = normalizeDay(item, item.date);
+        map[item.date] = norm;
+        state.daysCache[item.date] = norm;
+      }
+      resolve(map);
+    };
+  });
+}
+
+async function getArea(name) {
+  if (state.areasCache[name]) return state.areasCache[name];
+  const db = await openDB();
+  return new Promise((resolve) => {
+    const tx = db.transaction('areas', 'readonly');
+    const req = tx.objectStore('areas').get(name);
+    req.onsuccess = () => {
+      const data = req.result || { name, items: [] };
+      state.areasCache[name] = data;
+      resolve(data);
+    };
+  });
+}
+
+async function saveArea(areaData) {
+  state.areasCache[areaData.name] = areaData;
+  const db = await openDB();
+  return new Promise((resolve) => {
+    const tx = db.transaction('areas', 'readwrite');
+    tx.objectStore('areas').put(areaData);
+    tx.oncomplete = () => resolve();
+  });
+}
+
+function calcDayStats(day) {
+  const bottleCount = day.bottleCount || 0;
+  const cups = day.cups || 0;
+  const waterMl = bottleCount * 250 + cups * 100;
+  const waterOk = waterMl >= 2000;
+  const habitsOk = HABITS.filter((h) => day.habits[h.key]).length;
+  const mealsOk = MEALS.filter((m) => day.meals[m.key]).length;
+  const comerOk = mealsOk === MEALS.length;
+
+  const sleepMinutes = (day.sleepSessions || []).reduce((acc, s) => acc + (s.minutes || 0), 0);
+  const sleepOk = sleepMinutes >= SLEEP_GOAL_MINUTES;
+
+  // Weighted daily score (total 36 pts)
+  const habitPoints = HABITS.reduce((acc, h) => acc + (day.habits[h.key] ? h.points : 0), 0);
+  const mealPoints = MEALS.reduce((acc, m) => acc + (day.meals[m.key] ? m.points : 0), 0);
+  const waterPoints = Math.min(1, waterMl / 2000) * WATER_MAX_POINTS;
+  const sleepPoints = Math.min(1, sleepMinutes / SLEEP_GOAL_MINUTES) * SLEEP_MAX_POINTS;
+
+  const totalPoints = Math.round((habitPoints + mealPoints + waterPoints + sleepPoints) * 10) / 10;
+  const pct = Math.min(100, Math.round((totalPoints / MAX_DAILY_POINTS) * 100));
+  const isPerfect = totalPoints >= MAX_DAILY_POINTS;
+
+  let heatLevel = 0;
+  if (pct > 0 && pct < 25) heatLevel = 1;
+  else if (pct >= 25 && pct < 50) heatLevel = 2;
+  else if (pct >= 50 && pct < 75) heatLevel = 3;
+  else if (pct >= 75) heatLevel = 4;
+
+  const hasAnyActivity =
+    waterMl > 0 ||
+    habitsOk > 0 ||
+    mealsOk > 0 ||
+    sleepMinutes > 0 ||
+    Object.values(day.leisure || {}).some(Boolean);
+
+  return {
+    bottleCount,
+    cups,
+    waterMl,
+    waterOk,
+    habitsOk,
+    mealsOk,
+    comerOk,
+    sleepMinutes,
+    sleepOk,
+    habitPoints,
+    mealPoints,
+    waterPoints: Math.round(waterPoints * 10) / 10,
+    sleepPoints: Math.round(sleepPoints * 10) / 10,
+    totalPoints,
+    maxPoints: MAX_DAILY_POINTS,
+    isPerfect,
+    pct,
+    heatLevel,
+    hasAnyActivity
+  };
+}
+
+function formatDuration(mins) {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return `${m}min`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${String(m).padStart(2, '0')}m`;
+}
+
+function formatTimeShort(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function updateSleepHeaderBtn() {
+  const btn = document.getElementById('btn-sleep-toggle');
+  if (!btn) return;
+  if (state.sleepState.isSleeping) {
+    btn.classList.remove('awake');
+    btn.classList.add('sleeping');
+    btn.title = 'Dormindo — toque ao acordar';
+    btn.innerHTML = ICONS.zzz;
+  } else {
+    btn.classList.remove('sleeping');
+    btn.classList.add('awake');
+    btn.title = 'Acordado — toque ao ir dormir';
+    btn.innerHTML = ICONS.sunBright;
+  }
+}
+
+async function toggleSleepState() {
+  const now = new Date();
+  if (!state.sleepState.isSleeping) {
+    const targetDate = toISODate(now);
+    state.sleepState = {
+      isSleeping: true,
+      startIso: now.toISOString(),
+      targetDate
+    };
+    await saveSleepState();
+    updateSleepHeaderBtn();
+    showToast('Modo sono ativado', `Registrando para ${formatDatePt(targetDate).main} (desde ${formatTimeShort(now.toISOString())}).`);
+  } else {
+    const start = new Date(state.sleepState.startIso);
+    const targetDate = state.sleepState.targetDate || toISODate(start);
+    const minutes = Math.max(1, Math.round((now - start) / 60000));
+    const day = await getDay(targetDate);
+    day.sleepSessions.push({
+      startIso: start.toISOString(),
+      endIso: now.toISOString(),
+      minutes
+    });
+    await saveDay(day);
+    state.sleepState = { isSleeping: false, startIso: null, targetDate: null };
+    await saveSleepState();
+    updateSleepHeaderBtn();
+    const total = day.sleepSessions.reduce((acc, s) => acc + (s.minutes || 0), 0);
+    const metaMsg = total >= SLEEP_GOAL_MINUTES ? 'Meta de 8h atingida!' : `Faltam ${formatDuration(SLEEP_GOAL_MINUTES - total)} para 8h.`;
+    showToast('Bom dia!', `${formatDuration(minutes)} salvos em ${formatDatePt(targetDate).main}. ${metaMsg}`);
+  }
+  render();
+}
+
+function renderWatermarkIcons(icons) {
+  if (!icons.length) return '';
+  const shown = icons.slice(0, 3);
+  return `
+    <div class="cal-bg-icons">
+      ${shown.map((svg, i) => `<span class="wm-slot pos-${i}">${svg}</span>`).join('')}
+    </div>
+  `;
+}
+
+function renderLeisureDragBar() {
+  const items = getAllLeisureItems();
+  if (!items.length) return '';
+  return `
+    <div class="leisure-drag-card">
+      <div class="leisure-drag-hint">Arraste um lazer<br/>para um dia</div>
+      <div class="leisure-drag-bar">
+        ${items.map((l) => `
+          <button class="drag-icon-btn" style="--accent:${l.color}" data-drag-leisure="${escapeHtml(l.key)}" title="${escapeHtml(l.label)}" aria-label="Arrastar ${escapeHtml(l.label)}">
+            ${ICONS[l.icon] || ICONS.sparkles}
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function bindLeisureDragAndDrop() {
+  document.querySelectorAll('[data-drag-leisure]').forEach((btn) => {
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const leisureKey = btn.dataset.dragLeisure;
+      const item = getAllLeisureItems().find((l) => l.key === leisureKey);
+      if (!item) return;
+
+      const ghost = document.createElement('div');
+      ghost.className = 'drag-ghost';
+      ghost.style.setProperty('--accent', item.color);
+      ghost.innerHTML = ICONS[item.icon] || ICONS.sparkles;
+      ghost.style.left = `${e.clientX}px`;
+      ghost.style.top = `${e.clientY}px`;
+      document.body.appendChild(ghost);
+
+      let hoveredEl = null;
+
+      const clearHover = () => {
+        if (hoveredEl) {
+          hoveredEl.classList.remove('drop-hover');
+          hoveredEl = null;
+        }
+      };
+
+      const onMove = (ev) => {
+        ghost.style.left = `${ev.clientX}px`;
+        ghost.style.top = `${ev.clientY}px`;
+        const el = document.elementFromPoint(ev.clientX, ev.clientY);
+        const target = el ? el.closest('[data-drop-date]') : null;
+        if (target !== hoveredEl) {
+          clearHover();
+          if (target) {
+            hoveredEl = target;
+            hoveredEl.classList.add('drop-hover');
+          }
+        }
+      };
+
+      const onUp = async () => {
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp);
+        document.removeEventListener('pointercancel', onUp);
+        ghost.remove();
+
+        if (hoveredEl) {
+          const dropDate = hoveredEl.dataset.dropDate;
+          clearHover();
+          const day = await getDay(dropDate);
+          day.leisure[leisureKey] = !day.leisure[leisureKey];
+          await saveDay(day);
+          state.selectedDate = dropDate;
+          render();
+        }
+      };
+
+      document.addEventListener('pointermove', onMove);
+      document.addEventListener('pointerup', onUp);
+      document.addEventListener('pointercancel', onUp);
+    });
+  });
+}
+
+function updateNetworkStatus() {
+  // Status pill removed from header by user preference
+}
+
+async function render() {
+  const main = document.getElementById('main-content');
+  const title = document.getElementById('header-title');
+  const subtitle = document.getElementById('header-subtitle');
+
+  if (state.tab === 'hoje') {
+    subtitle.textContent = 'PessoalAgender';
+    title.textContent = state.selectedDate === toISODate(new Date()) ? 'Hoje' : formatDatePt(state.selectedDate).main;
+    main.innerHTML = await renderDailyView();
+    bindDailyEvents();
+  } else if (state.tab === 'calendario') {
+    subtitle.textContent = 'Acompanhamento';
+    title.textContent = 'Calendário';
+    main.innerHTML = await renderCalendarView();
+    bindCalendarEvents();
+  } else if (state.tab === 'areas') {
+    subtitle.textContent = 'Organização Pessoal';
+    title.textContent = 'Áreas';
+    main.innerHTML = await renderAreasView();
+    bindAreasEvents();
+  }
+
+  if (state.animateView) {
+    main.classList.remove('view-enter');
+    void main.offsetWidth; // trigger reflow for smooth replay
+    main.classList.add('view-enter');
+    state.animateView = false;
+  }
+
+  renderModal();
+  state.waterNewType = null;
+  state.lastToggled = null;
+
+  // Fluidly animate Hero & Water bars from previous width to target width
+  const bars = main.querySelectorAll('[data-target-width]');
+  if (bars.length) {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        bars.forEach((bar) => {
+          bar.style.width = `${bar.dataset.targetWidth}%`;
+        });
+      });
+    });
+  }
+}
+
+async function renderDailyView() {
+  const day = await getDay(state.selectedDate);
+  const stats = calcDayStats(day);
+  const dateLabel = formatDatePt(state.selectedDate);
+  const leisureList = getAllLeisureItems();
+  const waterPct = Math.min(100, Math.round((stats.waterMl / 2000) * 100));
+  const sameDay = state.lastBarDate === state.selectedDate;
+  const startHeroPct = sameDay && state.lastHeroPct !== null ? state.lastHeroPct : stats.pct;
+  const startWaterPct = sameDay && state.lastWaterPct !== null ? state.lastWaterPct : waterPct;
+  state.lastBarDate = state.selectedDate;
+  state.lastHeroPct = stats.pct;
+  state.lastWaterPct = waterPct;
+
+  const remindersSection = day.reminders.length > 0 ? `
+    <section class="card">
+      <div class="card-header">
+        <span class="card-title">${ICONS.bell} Lembretes do Dia</span>
+        <button class="card-badge" id="open-reminder-from-daily" style="border:none;cursor:pointer">+ Gerenciar</button>
+      </div>
+      <div class="reminder-list-card">
+        ${day.reminders.map((r, i) => `
+          <div class="reminder-item">
+            <div class="reminder-left">
+              <div class="reminder-icon-badge" style="background:${r.color || '#ec4899'}">${ICONS[r.icon] || ICONS.bell}</div>
+              <div>
+                <div class="reminder-text">${escapeHtml(r.text)}</div>
+                ${r.time ? `<div class="reminder-time">${escapeHtml(r.time)}</div>` : ''}
+              </div>
+            </div>
+            <button class="reminder-del" data-del-daily-rem="${i}" aria-label="Remover">${ICONS.trash}</button>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+  ` : '';
+
+  return `
+    <div class="date-nav">
+      <button id="prev-day" aria-label="Dia anterior">${ICONS.chevLeft}</button>
+      <div class="date-nav-label">
+        <strong>${dateLabel.main}</strong>
+        <span>${dateLabel.sub}</span>
+      </div>
+      <button id="next-day" aria-label="Próximo dia">${ICONS.chevRight}</button>
+    </div>
+
+    <section class="hero-card">
+      <div class="hero-top">
+        <div>
+          <p class="hero-sub">Progresso do Dia</p>
+          <div class="hero-value">${stats.pct}%</div>
+        </div>
+        <div class="hero-water">
+          <p class="hero-sub">Meta de Água</p>
+          <strong>${stats.waterMl} / 2000 ml</strong>
+        </div>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" data-target-width="${stats.pct}" style="width:${startHeroPct}%"></div>
+      </div>
+    </section>
+
+    ${remindersSection}
+
+    <section class="card">
+      <div class="card-header">
+        <span class="card-title">${ICONS.activity} Hábitos</span>
+        <span class="card-badge ${stats.habitsOk === HABITS.length ? 'done' : ''}">${stats.habitsOk}/${HABITS.length}</span>
+      </div>
+      <div class="habit-grid">
+        ${HABITS.map((h) => `
+          <button class="pill-toggle ${day.habits[h.key] ? 'active' : ''} ${state.lastToggled === `habit:${h.key}` ? 'just-toggled' : ''}" style="--accent:${h.color}" data-habit="${h.key}">
+            <span class="pill-icon">${ICONS[h.icon]}</span>
+            <span>${h.label}</span>
+          </button>
+        `).join('')}
+      </div>
+    </section>
+
+    <section class="card water-card">
+      <div class="card-header">
+        <span class="card-title water-title">${ICONS.droplet} Água</span>
+        <span class="card-badge blue">${stats.waterMl} ml</span>
+      </div>
+      <div class="water-progress-track">
+        <div class="water-progress-fill" data-target-width="${waterPct}" style="width:${startWaterPct}%"></div>
+      </div>
+      <div class="water-controls">
+        <button class="water-tile" id="bottle-tap-add" aria-label="Adicionar garrafa de 250 ml">
+          <span class="water-icon-circle">${ICONS.bottle}</span>
+          <span class="water-tile-title">Garrafa</span>
+          <span class="water-tile-meta">250 ml</span>
+        </button>
+
+        <button class="water-tile" id="cup-tap-add" aria-label="Adicionar xícara de 100 ml">
+          <span class="water-icon-circle">${ICONS.cup}</span>
+          <span class="water-tile-title">Xícara</span>
+          <span class="water-tile-meta">100 ml</span>
+        </button>
+      </div>
+      <div class="water-tray">
+        ${stats.bottleCount === 0 && stats.cups === 0
+          ? '<span class="water-tray-empty">Toque na garrafa ou xícara para adicionar</span>'
+          : `
+            ${Array.from({ length: stats.bottleCount }, (_, i) =>
+              `<button class="water-item-btn bottle-item ${state.waterNewType === 'bottle' && i === stats.bottleCount - 1 ? 'pop-in' : ''}" data-rem-bottle title="Toque para remover garrafa">${ICONS.bottle}</button>`
+            ).join('')}
+            ${Array.from({ length: stats.cups }, (_, i) =>
+              `<button class="water-item-btn cup-item ${state.waterNewType === 'cup' && i === stats.cups - 1 ? 'pop-in' : ''}" data-rem-cup title="Toque para remover xícara">${ICONS.cup}</button>`
+            ).join('')}
+          `
+        }
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <span class="card-title">${ICONS.utensils} Alimentação</span>
+        <span class="card-badge ${stats.comerOk ? 'done' : ''}">${stats.mealsOk}/${MEALS.length}</span>
+      </div>
+      <div class="meal-grid">
+        ${MEALS.map((m) => `
+          <button class="pill-toggle ${day.meals[m.key] ? 'active' : ''} ${state.lastToggled === `meal:${m.key}` ? 'just-toggled' : ''}" style="--accent:${m.color}" data-meal="${m.key}">
+            <span class="pill-icon">${ICONS[m.icon]}</span>
+            <span>${m.label}</span>
+          </button>
+        `).join('')}
+      </div>
+    </section>
+
+    <section class="card sleep-card">
+      <div class="card-header">
+        <span class="card-title sleep-title">${ICONS.zzz} Noite de Sono</span>
+        <span class="card-badge ${stats.sleepOk ? 'done' : ''}">
+          ${stats.sleepOk ? 'Meta 8h atingida' : `Faltam ${formatDuration(Math.max(0, SLEEP_GOAL_MINUTES - stats.sleepMinutes))}`}
+        </span>
+      </div>
+      <div class="sleep-main-row">
+        <div>
+          <div class="sleep-hours">${formatDuration(stats.sleepMinutes)}</div>
+          <span class="sleep-goal-label">Meta diária: 8h</span>
+        </div>
+        ${state.sleepState.isSleeping && state.sleepState.targetDate === state.selectedDate
+          ? `<span class="sleep-live-pill">${ICONS.zzz} Dormindo desde ${formatTimeShort(state.sleepState.startIso)}</span>`
+          : ''}
+      </div>
+      <div class="sleep-progress-track">
+        <div class="sleep-progress-fill ${stats.sleepOk ? 'done' : ''}" style="width:${Math.min(100, Math.round((stats.sleepMinutes / SLEEP_GOAL_MINUTES) * 100))}%"></div>
+      </div>
+      ${(day.sleepSessions || []).length ? `
+        <div class="sleep-sessions">
+          ${day.sleepSessions.map((s, idx) => `
+            <div class="sleep-session-row">
+              <span>${s.manual ? 'Completado' : `${formatTimeShort(s.startIso)} → ${formatTimeShort(s.endIso)}`} • <strong>${formatDuration(s.minutes)}</strong></span>
+              <button class="reminder-del" data-del-sleep="${idx}" title="Remover registro" aria-label="Remover sono">${ICONS.trash}</button>
+            </div>
+          `).join('')}
+        </div>
+      ` : `
+        <p style="font-size:12px;color:var(--muted)">Use o botão de <strong>Sol / Zzz</strong> no cabeçalho ao dormir e ao acordar para registrar automaticamente.</p>
+      `}
+      ${!stats.sleepOk ? `
+        <button class="primary-cta" id="btn-complete-sleep" style="margin-top:10px;background:#4f46e5">
+          ${ICONS.check} Completar 8h (+${formatDuration(SLEEP_GOAL_MINUTES - stats.sleepMinutes)})
+        </button>
+      ` : ''}
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <span class="card-title">${ICONS.sparkles} Lazer / Social</span>
+        <span class="card-badge">${leisureList.filter((l) => day.leisure[l.key]).length} ativos</span>
+      </div>
+      <div class="leisure-grid">
+        ${leisureList.map((l) => `
+          <button class="leisure-pill ${day.leisure[l.key] ? 'active' : ''} ${state.lastToggled === `leisure:${l.key}` ? 'just-toggled' : ''}" style="--accent:${l.color}" data-leisure="${escapeHtml(l.key)}">
+            ${ICONS[l.icon] || ICONS.sparkles}
+            <span>${escapeHtml(l.label)}</span>
+          </button>
+        `).join('')}
+        <button class="leisure-add-btn" id="btn-open-add-leisure">
+          ${ICONS.plus} Adicionar
+        </button>
+      </div>
+    </section>
+  `;
+}
+
+function bindDailyEvents() {
+  document.getElementById('prev-day').onclick = () => shiftDay(-1);
+  document.getElementById('next-day').onclick = () => shiftDay(1);
+
+  const remMgr = document.getElementById('open-reminder-from-daily');
+  if (remMgr) {
+    remMgr.onclick = () => {
+      state.modal = { type: 'day-detail', date: state.selectedDate };
+      renderModal();
+    };
+  }
+
+  document.querySelectorAll('[data-del-daily-rem]').forEach((btn) => {
+    btn.onclick = async () => {
+      const day = await getDay(state.selectedDate);
+      day.reminders.splice(Number(btn.dataset.delDailyRem), 1);
+      await saveDay(day);
+      render();
+    };
+  });
+
+  document.querySelectorAll('[data-habit]').forEach((btn) => {
+    btn.onclick = async () => {
+      haptic(12);
+      const day = await getDay(state.selectedDate);
+      const key = btn.dataset.habit;
+      day.habits[key] = !day.habits[key];
+      state.lastToggled = `habit:${key}`;
+      await saveDay(day);
+      render();
+    };
+  });
+
+  document.querySelectorAll('[data-meal]').forEach((btn) => {
+    btn.onclick = async () => {
+      haptic(10);
+      const day = await getDay(state.selectedDate);
+      const key = btn.dataset.meal;
+      day.meals[key] = !day.meals[key];
+      state.lastToggled = `meal:${key}`;
+      await saveDay(day);
+      render();
+    };
+  });
+
+  const adjustBottle = async (delta) => {
+    haptic(delta > 0 ? 15 : 8);
+    const day = await getDay(state.selectedDate);
+    day.bottleCount = Math.max(0, (day.bottleCount || 0) + delta);
+    state.waterNewType = delta > 0 ? 'bottle' : null;
+    await saveDay(day);
+    render();
+  };
+
+  const adjustCup = async (delta) => {
+    haptic(delta > 0 ? 12 : 8);
+    const day = await getDay(state.selectedDate);
+    day.cups = Math.max(0, (day.cups || 0) + delta);
+    state.waterNewType = delta > 0 ? 'cup' : null;
+    await saveDay(day);
+    render();
+  };
+
+  document.getElementById('bottle-tap-add').onclick = () => adjustBottle(1);
+  document.getElementById('cup-tap-add').onclick = () => adjustCup(1);
+
+  document.querySelectorAll('[data-rem-bottle]').forEach((btn) => {
+    btn.onclick = () => adjustBottle(-1);
+  });
+  document.querySelectorAll('[data-rem-cup]').forEach((btn) => {
+    btn.onclick = () => adjustCup(-1);
+  });
+
+  const completeSleepBtn = document.getElementById('btn-complete-sleep');
+  if (completeSleepBtn) {
+    completeSleepBtn.onclick = async () => {
+      const day = await getDay(state.selectedDate);
+      const currentMins = (day.sleepSessions || []).reduce((acc, s) => acc + (s.minutes || 0), 0);
+      const remaining = Math.max(0, SLEEP_GOAL_MINUTES - currentMins);
+      if (remaining <= 0) return;
+      const nowIso = new Date().toISOString();
+      day.sleepSessions.push({
+        startIso: nowIso,
+        endIso: nowIso,
+        minutes: remaining,
+        manual: true
+      });
+      await saveDay(day);
+      render();
+    };
+  }
+
+  document.querySelectorAll('[data-del-sleep]').forEach((btn) => {
+    btn.onclick = async () => {
+      const day = await getDay(state.selectedDate);
+      day.sleepSessions.splice(Number(btn.dataset.delSleep), 1);
+      await saveDay(day);
+      render();
+    };
+  });
+
+  document.querySelectorAll('[data-leisure]').forEach((btn) => {
+    btn.onclick = async () => {
+      haptic(12);
+      const day = await getDay(state.selectedDate);
+      const key = btn.dataset.leisure;
+      day.leisure[key] = !day.leisure[key];
+      state.lastToggled = `leisure:${key}`;
+      await saveDay(day);
+      render();
+    };
+  });
+
+  document.getElementById('btn-open-add-leisure').onclick = () => {
+    state.modal = { type: 'add-leisure' };
+    renderModal();
+  };
+}
+
+function shiftDay(delta) {
+  const d = parseISODate(state.selectedDate);
+  d.setDate(d.getDate() + delta);
+  state.selectedDate = toISODate(d);
+  render();
+}
+
+async function renderCalendarView() {
+  const allDays = await getAllDays();
+  const seg = `
+    <div class="segmented">
+      <button class="seg-btn ${state.calMode === 'diario' ? 'active' : ''}" data-mode="diario">Diário</button>
+      <button class="seg-btn ${state.calMode === 'semanal' ? 'active' : ''}" data-mode="semanal">Semanal</button>
+      <button class="seg-btn ${state.calMode === 'mensal' ? 'active' : ''}" data-mode="mensal">Mensal</button>
+    </div>
+  `;
+
+  if (state.calMode === 'diario') {
+    return seg + (await renderDailyView());
+  }
+
+  if (state.calMode === 'semanal') {
+    return seg + renderWeeklyView(allDays);
+  }
+
+  return seg + renderMonthlyView(allDays);
+}
+
+function renderWeeklyView(allDays) {
+  const base = parseISODate(state.selectedDate);
+  const start = new Date(base);
+  start.setDate(base.getDate() - base.getDay()); // Domingo
+  const weekNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  const monthLabel = base.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+
+  const stripHtml = [];
+  const allLeisure = getAllLeisureItems();
+  const todayIso = toISODate(new Date());
+  for (let i = 0; i < 7; i++) {
+    const cur = new Date(start);
+    cur.setDate(start.getDate() + i);
+    const iso = toISODate(cur);
+    const dayData = allDays[iso];
+    const st = dayData ? calcDayStats(dayData) : { heatLevel: 0, hasAnyActivity: false };
+    const activeIcons = dayData
+      ? allLeisure.filter((l) => dayData.leisure[l.key]).map((l) => ICONS[l.icon] || ICONS.sparkles)
+      : [];
+    const firstRem = dayData && dayData.reminders.length > 0 ? dayData.reminders[0] : null;
+    const isSel = iso === state.selectedDate;
+    const emptyClass = !st.hasAnyActivity && !firstRem ? 'empty-day' : '';
+
+    stripHtml.push(`
+      <button class="week-day-pill ${isSel ? 'selected' : ''} ${emptyClass}" data-week-day="${iso}" data-drop-date="${iso}">
+        <span class="wd-name">${weekNames[i]}</span>
+        <span class="wd-circle-wrap">
+          <span class="cal-day lvl-${st.heatLevel} ${st.isPerfect ? 'perfect' : ''} ${iso === todayIso ? 'today' : ''}">
+            ${renderWatermarkIcons(activeIcons)}
+            <span class="cal-day-num">${cur.getDate()}</span>
+          </span>
+          ${firstRem ? `<span class="cal-rem-icon" style="--rem-color:${firstRem.color || '#ec4899'}" title="${escapeHtml(firstRem.text)}">${ICONS[firstRem.icon] || ICONS.bell}</span>` : ''}
+        </span>
+      </button>
+    `);
+  }
+
+  const selDay = allDays[state.selectedDate] || normalizeDay(null, state.selectedDate);
+  const selStats = calcDayStats(selDay);
+  const selDatePt = formatDatePt(state.selectedDate);
+  const leisureList = getAllLeisureItems();
+  const activeLeisure = leisureList.filter((l) => selDay.leisure[l.key]);
+
+  const timelineItems = [
+    {
+      label: 'Água',
+      title: `${selStats.waterMl} / 2000 ml`,
+      sub: `${selStats.bottleCount} garrafa(s) • ${selStats.cups} xícara(s)`,
+      color: '#0284c7',
+      icon: 'droplet',
+      status: selStats.waterOk ? 'done' : selStats.waterMl > 0 ? 'partial' : 'empty'
+    },
+    ...HABITS.map((h) => ({
+      label: 'Hábito',
+      title: h.label,
+      sub: selDay.habits[h.key] ? 'Concluído' : 'Não realizado',
+      color: h.color,
+      icon: h.icon,
+      status: selDay.habits[h.key] ? 'done' : 'empty'
+    })),
+    {
+      label: 'Comer',
+      title: `Alimentação (${selStats.mealsOk}/${MEALS.length})`,
+      sub: selStats.mealsOk > 0
+        ? MEALS.filter((m) => selDay.meals[m.key]).map((m) => m.label).join(', ')
+        : 'Nenhuma refeição registrada',
+      color: '#0ea5e9',
+      icon: 'utensils',
+      status: selStats.comerOk ? 'done' : selStats.mealsOk > 0 ? 'partial' : 'empty'
+    },
+    {
+      label: 'Sono',
+      title: selStats.sleepMinutes > 0 ? `${formatDuration(selStats.sleepMinutes)} dormidos` : 'Sem registro de sono',
+      sub: selStats.sleepOk ? 'Meta de 8h atingida' : selStats.sleepMinutes > 0 ? `Faltam ${formatDuration(SLEEP_GOAL_MINUTES - selStats.sleepMinutes)} para 8h` : 'Use o botão Sol / Zzz no cabeçalho',
+      color: selStats.sleepOk ? '#10b981' : '#4f46e5',
+      icon: 'zzz',
+      status: selStats.sleepOk ? 'done' : selStats.sleepMinutes > 0 ? 'partial' : 'empty'
+    },
+    {
+      label: 'Lazer',
+      title: activeLeisure.length ? activeLeisure.map((l) => l.label).join(', ') : 'Sem lazer marcado',
+      sub: activeLeisure.length ? `${activeLeisure.length} atividade(s)` : 'Dia sem atividade social registrada',
+      color: activeLeisure.length ? activeLeisure[0].color : '#94a3b8',
+      icon: activeLeisure.length ? activeLeisure[0].icon : 'sparkles',
+      multiIcons: activeLeisure.slice(0, 3).map((l) => ({ icon: l.icon, color: l.color })),
+      status: activeLeisure.length ? 'done' : 'empty'
+    },
+    ...selDay.reminders.map((r) => ({
+      label: r.time || 'Nota',
+      title: r.text,
+      sub: 'Lembrete do dia',
+      color: r.color || '#ec4899',
+      icon: r.icon || 'bell',
+      status: 'done'
+    }))
+  ];
+
+  const isCompletelyEmpty = !selStats.hasAnyActivity && selDay.reminders.length === 0;
+
+  return `
+    <div class="week-strip-card">
+      <div class="week-strip-header">
+        <span class="week-month-pill">${monthLabel}</span>
+        <div class="week-nav-btns">
+          <button id="prev-week" aria-label="Semana anterior">${ICONS.chevLeft}</button>
+          <button id="next-week" aria-label="Próxima semana">${ICONS.chevRight}</button>
+        </div>
+      </div>
+      <div class="week-strip">${stripHtml.join('')}</div>
+    </div>
+
+    ${renderLeisureDragBar()}
+
+    <section class="card">
+      <div class="timeline-header">
+        <div>
+          <strong style="font-size:15px;text-transform:capitalize">${selDatePt.main}</strong>
+          <p style="font-size:11px;color:var(--muted);text-transform:capitalize">${selDatePt.sub}</p>
+        </div>
+        <button class="card-badge" id="btn-week-open-daily" style="border:none;cursor:pointer">
+          ${selStats.pct}% • Editar
+        </button>
+      </div>
+
+      ${isCompletelyEmpty ? `
+        <div class="week-empty-state">
+          <p>Nenhuma informação registrada neste dia ainda.</p>
+          <button class="secondary-cta" id="btn-empty-start-day">Registrar neste dia</button>
+        </div>
+      ` : ''}
+
+      <div class="timeline-list" style="margin-top:${isCompletelyEmpty ? '12px' : '0'}">
+        ${timelineItems.map((it) => `
+          <div class="timeline-row" style="--node-color:${it.color}">
+            <div class="tl-label">${escapeHtml(it.label)}</div>
+            <div class="tl-rail">
+              <div class="tl-node ${it.status}">
+                ${it.status === 'done' ? ICONS.check : ''}
+              </div>
+              <div class="tl-line ${it.status === 'done' ? 'done' : ''}"></div>
+            </div>
+            <div class="tl-card ${it.status === 'done' ? 'done' : ''} ${it.status === 'empty' ? 'empty-muted' : ''}">
+              <div style="min-width:0">
+                <div class="tl-title">${escapeHtml(it.title)}</div>
+                <div class="tl-sub">${escapeHtml(it.sub)}</div>
+              </div>
+              ${it.multiIcons && it.multiIcons.length
+                ? `<div class="tl-multi-icons">${it.multiIcons.map((mi) => `<div class="tl-icon-chip" style="--node-color:${mi.color}">${ICONS[mi.icon] || ICONS.sparkles}</div>`).join('')}</div>`
+                : `<div class="tl-icon-chip">${ICONS[it.icon] || ICONS.bell}</div>`}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+  `;
+}
+
+function renderUpcomingReminders(allDays, todayIso) {
+  const todayDate = parseISODate(todayIso);
+  const currentMonthKey = state.selectedDate.slice(0, 7);
+  const weekAbbr = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const monthAbbr = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+  const items = [];
+  for (const [dateStr, day] of Object.entries(allDays)) {
+    if (dateStr < todayIso || !day.reminders || !day.reminders.length) continue;
+    const d = parseISODate(dateStr);
+    const diffDays = Math.round((d - todayDate) / 86400000);
+    day.reminders.forEach((rem) => {
+      items.push({ dateStr, rem, d, diffDays });
+    });
+  }
+
+  items.sort((a, b) => {
+    if (a.dateStr !== b.dateStr) return a.dateStr.localeCompare(b.dateStr);
+    const ta = a.rem.time || '99:99';
+    const tb = b.rem.time || '99:99';
+    return ta.localeCompare(tb);
+  });
+
+  if (!items.length) {
+    return `
+      <section class="upcoming-card">
+        <div class="upcoming-title">
+          <span>Próximos lembretes</span>
+          <span class="card-badge">0</span>
+        </div>
+        <p class="upcoming-empty">Nenhum lembrete futuro agendado. Toque em um dia acima para adicionar.</p>
+      </section>
+    `;
+  }
+
+  const hojeItems = items.filter((it) => it.diffDays === 0);
+  const next30Items = items.filter((it) => it.diffDays >= 1 && it.diffDays <= 30);
+  const futureItems = items.filter((it) => it.diffDays > 30);
+
+  const buildTimelineRows = (list, alwaysShowMonth = false) => {
+    let prevDate = null;
+    return list.map(({ dateStr, rem, d, diffDays }) => {
+      const isFirstOfDay = dateStr !== prevDate;
+      prevDate = dateStr;
+
+      const showMonth = alwaysShowMonth || dateStr.slice(0, 7) !== currentMonthKey;
+      const rightMeta = rem.time
+        ? rem.time
+        : diffDays === 1
+          ? 'Amanhã'
+          : `em ${diffDays}d`;
+
+      const color = rem.color || '#2563eb';
+      const iconSvg = ICONS[rem.icon] || ICONS.bell;
+
+      return `
+        <div class="upcoming-row" style="--up-color:${color}">
+          <div class="upcoming-date">
+            ${isFirstOfDay ? `
+              <strong>${String(d.getDate()).padStart(2, '0')}</strong>
+              <span>${weekAbbr[d.getDay()]}</span>
+              ${showMonth ? `<span class="up-mon">${monthAbbr[d.getMonth()]}</span>` : ''}
+            ` : ''}
+          </div>
+          <div class="upcoming-rail">
+            <span class="upcoming-dot"></span>
+          </div>
+          <button class="upcoming-pill" data-jump-reminder="${dateStr}">
+            <span class="upcoming-pill-left">
+              <span class="upcoming-pill-icon">${iconSvg}</span>
+              <span class="upcoming-pill-text">${escapeHtml(rem.text)}</span>
+            </span>
+            <span class="upcoming-pill-meta">${escapeHtml(rightMeta)}</span>
+          </button>
+        </div>
+      `;
+    }).join('');
+  };
+
+  const hojeHtml = hojeItems.length ? `
+    <div class="upcoming-hoje-heading">Hoje</div>
+    <div class="upcoming-hoje-list">
+      ${hojeItems.map(({ dateStr, rem }) => {
+        const color = rem.color || '#2563eb';
+        const iconSvg = ICONS[rem.icon] || ICONS.bell;
+        return `
+          <button class="upcoming-pill" style="--up-color:${color}" data-jump-reminder="${dateStr}">
+            <span class="upcoming-pill-left">
+              <span class="upcoming-pill-icon">${iconSvg}</span>
+              <span class="upcoming-pill-text">${escapeHtml(rem.text)}</span>
+            </span>
+            <span class="upcoming-pill-meta">${escapeHtml(rem.time || 'Hoje')}</span>
+          </button>
+        `;
+      }).join('')}
+    </div>
+  ` : '';
+
+  const next30Html = next30Items.length ? `
+    ${hojeItems.length ? '<div class="upcoming-section-label">Próximos 30 dias</div>' : ''}
+    <div class="upcoming-list">${buildTimelineRows(next30Items)}</div>
+  ` : (!hojeItems.length ? '<p class="upcoming-empty">Nenhum lembrete nos próximos 30 dias.</p>' : '');
+
+  const futureHtml = futureItems.length ? `
+    ${state.showAllReminders ? `
+      <div class="upcoming-section-label">Próximos meses</div>
+      <div class="upcoming-list">${buildTimelineRows(futureItems, true)}</div>
+      <button class="upcoming-toggle-btn" id="btn-toggle-more-rems">Fechar lembretes</button>
+    ` : `
+      <button class="upcoming-toggle-btn" id="btn-toggle-more-rems">
+        ${ICONS.plus} Abrir mais lembretes (${futureItems.length})
+      </button>
+    `}
+  ` : '';
+
+  return `
+    <section class="upcoming-card">
+      <div class="upcoming-title">
+        <span>Próximos lembretes</span>
+        <span class="card-badge">${items.length}</span>
+      </div>
+      ${hojeHtml}
+      ${next30Html}
+      ${futureHtml}
+    </section>
+  `;
+}
+
+function renderMonthlyView(allDays) {
+  const ref = parseISODate(state.selectedDate);
+  const year = ref.getFullYear();
+  const month = ref.getMonth();
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const monthLabel = ref.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const todayIso = toISODate(new Date());
+  const leisureList = getAllLeisureItems();
+
+  const cells = [];
+  const totalSlots = Math.ceil((firstDay + daysInMonth) / 7) * 7;
+
+  const pushDayCell = (cellDate, isOtherMonth) => {
+    const iso = toISODate(cellDate);
+    const day = allDays[iso];
+    const st = day ? calcDayStats(day) : { heatLevel: 0 };
+    const activeIcons = day
+      ? leisureList
+          .filter((l) => day.leisure[l.key])
+          .map((l) => ICONS[l.icon] || ICONS.sparkles)
+      : [];
+    const firstRem = day && day.reminders.length > 0 ? day.reminders[0] : null;
+    const classes = [
+      'cal-day',
+      isOtherMonth ? 'other-month' : `lvl-${st.heatLevel}`,
+      !isOtherMonth && st.isPerfect ? 'perfect' : '',
+      iso === todayIso ? 'today' : ''
+    ].filter(Boolean).join(' ');
+
+    cells.push(`
+      <div class="cal-day-wrap ${iso === state.selectedDate ? 'selected' : ''}" data-drop-date="${iso}">
+        <button class="${classes}" data-month-day="${iso}">
+          ${renderWatermarkIcons(activeIcons)}
+          <span class="cal-day-num">${cellDate.getDate()}</span>
+        </button>
+        ${firstRem ? `<span class="cal-rem-icon" style="--rem-color:${firstRem.color || '#ec4899'}" title="${escapeHtml(firstRem.text)}">${ICONS[firstRem.icon] || ICONS.bell}</span>` : ''}
+      </div>
+    `);
+  };
+
+  // Previous month leading days
+  for (let i = firstDay; i > 0; i--) {
+    pushDayCell(new Date(year, month, 1 - i), true);
+  }
+  // Current month days
+  for (let d = 1; d <= daysInMonth; d++) {
+    pushDayCell(new Date(year, month, d), false);
+  }
+  // Next month trailing days
+  const trailing = totalSlots - (firstDay + daysInMonth);
+  for (let d = 1; d <= trailing; d++) {
+    pushDayCell(new Date(year, month + 1, d), true);
+  }
+
+  return `
+    <div class="month-card">
+      <div class="month-title-bar">
+        <button class="month-nav-btn" id="prev-month" aria-label="Mês anterior">${ICONS.chevLeft}</button>
+        <div class="month-title-text">${monthLabel}</div>
+        <button class="month-nav-btn" id="next-month" aria-label="Próximo mês">${ICONS.chevRight}</button>
+      </div>
+
+      <div class="calendar-grid">
+        <div class="cal-weekday">Dom</div>
+        <div class="cal-weekday">Seg</div>
+        <div class="cal-weekday">Ter</div>
+        <div class="cal-weekday">Qua</div>
+        <div class="cal-weekday">Qui</div>
+        <div class="cal-weekday">Sex</div>
+        <div class="cal-weekday">Sáb</div>
+        ${cells.join('')}
+      </div>
+
+      <div class="heatmap-legend">
+        <span>Menos</span>
+        <span class="legend-swatch l0"></span>
+        <span class="legend-swatch l1"></span>
+        <span class="legend-swatch l2"></span>
+        <span class="legend-swatch l3"></span>
+        <span class="legend-swatch l4"></span>
+        <span>Mais</span>
+      </div>
+    </div>
+
+    ${renderLeisureDragBar()}
+    ${renderUpcomingReminders(allDays, todayIso)}
+  `;
+}
+
+function bindCalendarEvents() {
+  document.querySelectorAll('[data-mode]').forEach((btn) => {
+    btn.onclick = () => {
+      haptic(8);
+      state.calMode = btn.dataset.mode;
+      state.animateView = true;
+      render();
+    };
+  });
+
+  if (state.calMode === 'diario') {
+    bindDailyEvents();
+    return;
+  }
+
+  if (state.calMode === 'semanal') {
+    document.querySelectorAll('[data-week-day]').forEach((btn) => {
+      btn.onclick = () => {
+        state.selectedDate = btn.dataset.weekDay;
+        render();
+      };
+    });
+    document.getElementById('prev-week').onclick = () => shiftDay(-7);
+    document.getElementById('next-week').onclick = () => shiftDay(7);
+
+    const openDaily = () => {
+      state.tab = 'hoje';
+      document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.tab === 'hoje'));
+      render();
+    };
+    const editBtn = document.getElementById('btn-week-open-daily');
+    if (editBtn) editBtn.onclick = openDaily;
+    const emptyBtn = document.getElementById('btn-empty-start-day');
+    if (emptyBtn) emptyBtn.onclick = openDaily;
+    const toggleMoreBtn = document.getElementById('btn-toggle-more-rems');
+  if (toggleMoreBtn) {
+    toggleMoreBtn.onclick = () => {
+      haptic(8);
+      state.showAllReminders = !state.showAllReminders;
+      render();
+    };
+  }
+
+  document.querySelectorAll('[data-jump-reminder]').forEach((el) => {
+    el.onclick = () => {
+      haptic(10);
+      const target = el.dataset.jumpReminder;
+      state.selectedDate = target;
+      state.animateView = true;
+      state.modal = { type: 'day-detail', date: target, showRemForm: false };
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+  });
+
+  bindLeisureDragAndDrop();
+    return;
+  }
+
+  // Mensal
+  document.querySelectorAll('[data-month-day]').forEach((el) => {
+    el.onclick = () => {
+      state.selectedDate = el.dataset.monthDay;
+      state.modal = { type: 'day-detail', date: el.dataset.monthDay, showRemForm: false };
+      render();
+    };
+  });
+
+  const prevM = document.getElementById('prev-month');
+  const nextM = document.getElementById('next-month');
+  if (prevM && nextM) {
+    prevM.onclick = () => {
+      const d = parseISODate(state.selectedDate);
+      d.setDate(1);
+      d.setMonth(d.getMonth() - 1);
+      state.selectedDate = toISODate(d);
+      render();
+    };
+    nextM.onclick = () => {
+      const d = parseISODate(state.selectedDate);
+      d.setDate(1);
+      d.setMonth(d.getMonth() + 1);
+      state.selectedDate = toISODate(d);
+      render();
+    };
+  }
+
+  const toggleMoreBtn = document.getElementById('btn-toggle-more-rems');
+  if (toggleMoreBtn) {
+    toggleMoreBtn.onclick = () => {
+      haptic(8);
+      state.showAllReminders = !state.showAllReminders;
+      render();
+    };
+  }
+
+  document.querySelectorAll('[data-jump-reminder]').forEach((el) => {
+    el.onclick = () => {
+      haptic(10);
+      const target = el.dataset.jumpReminder;
+      state.selectedDate = target;
+      state.animateView = true;
+      state.modal = { type: 'day-detail', date: target, showRemForm: false };
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+  });
+
+  bindLeisureDragAndDrop();
+}
+
+async function renderAreasView() {
+  const cards = await Promise.all(
+    AREAS.map(async (name) => {
+      const area = await getArea(name);
+      return `
+        <section class="card">
+          <div class="card-header">
+            <span class="card-title">${name}</span>
+            <span class="card-badge">${area.items.filter((i) => i.done).length}/${area.items.length}</span>
+          </div>
+          <div class="check-list">
+            ${area.items.map((item, idx) => `
+              <button class="area-item-btn ${item.done ? 'done' : ''}" data-area="${name}" data-idx="${idx}">
+                <span>${escapeHtml(item.text)}</span>
+                ${item.done ? ICONS.check : ''}
+              </button>
+            `).join('')}
+          </div>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <input type="text" class="field-input" placeholder="Nova tarefa em ${name}..." data-input-area="${name}" />
+            <button class="leisure-pill active" style="--accent:#0f172a" data-add-area="${name}">${ICONS.plus}</button>
+          </div>
+        </section>
+      `;
+    })
+  );
+  return cards.join('');
+}
+
+function bindAreasEvents() {
+  document.querySelectorAll('[data-area]').forEach((btn) => {
+    btn.onclick = async () => {
+      const area = await getArea(btn.dataset.area);
+      const idx = Number(btn.dataset.idx);
+      area.items[idx].done = !area.items[idx].done;
+      await saveArea(area);
+      render();
+    };
+  });
+
+  document.querySelectorAll('[data-add-area]').forEach((btn) => {
+    btn.onclick = async () => {
+      const name = btn.dataset.addArea;
+      const input = document.querySelector(`[data-input-area="${name}"]`);
+      const text = input.value.trim();
+      if (!text) return;
+      const area = await getArea(name);
+      area.items.push({ text, done: false });
+      await saveArea(area);
+      render();
+    };
+  });
+}
+
+/* Modals (Add custom leisure & Monthly Day Detail / Reminders) */
+let draftLeisureIcon = LEISURE_ICON_CHOICES[0];
+let draftLeisureColor = COLOR_CHOICES[1];
+let draftRemIcon = REMINDER_ICON_CHOICES[0];
+let draftRemColor = COLOR_CHOICES[0];
+
+async function renderModal() {
+  let container = document.getElementById('modal-root');
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'modal-root';
+    container.className = 'modal-root';
+    document.body.appendChild(container);
+  }
+
+  if (!state.modal) {
+    container.innerHTML = '';
+    container.classList.remove('no-anim');
+    return;
+  }
+
+  const alreadyOpen = !!container.querySelector('.modal-backdrop');
+  container.classList.toggle('no-anim', alreadyOpen);
+
+  if (state.modal.type === 'add-leisure') {
+    const activeItems = getAllLeisureItems();
+    container.innerHTML = `
+      <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal-sheet">
+          <div class="modal-header">
+            <h2 class="modal-title">Gerenciar Lazer / Social</h2>
+            <button class="modal-close" id="modal-close">${ICONS.x}</button>
+          </div>
+          ${activeItems.length ? `
+            <div>
+              <label class="field-label">Ativos (toque para remover)</label>
+              <div class="reminder-list-card">
+                ${activeItems.map((item) => `
+                  <div class="reminder-item" style="align-items:center">
+                    <div class="reminder-left" style="align-items:center">
+                      <div class="reminder-icon-badge" style="background:${item.color}">${ICONS[item.icon] || ICONS.sparkles}</div>
+                      <div class="reminder-text">${escapeHtml(item.label)}</div>
+                    </div>
+                    <button class="reminder-del" data-remove-leisure="${escapeHtml(item.key)}" aria-label="Remover ${escapeHtml(item.label)}">${ICONS.trash}</button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+          <div style="border-top:${activeItems.length ? '1px solid var(--border)' : 'none'};padding-top:${activeItems.length ? '12px' : '0'};display:flex;flex-direction:column;gap:12px">
+            <div>
+              <label class="field-label">Novo botão</label>
+              <input class="field-input" id="leisure-name-input" placeholder="Ex.: Bike, Cinema, Trilha..." maxlength="20" />
+            </div>
+            <div>
+              <label class="field-label">Escolha um ícone</label>
+              <div class="icon-picker-grid">
+                ${LEISURE_ICON_CHOICES.map((ic) => `
+                  <button class="icon-pick-btn ${draftLeisureIcon === ic ? 'selected' : ''}" data-pick-l-icon="${ic}">
+                    ${ICONS[ic]}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+            <div>
+              <label class="field-label">Cor do botão</label>
+              <div class="color-picker-row">
+                ${COLOR_CHOICES.map((c) => `
+                  <button class="color-swatch ${draftLeisureColor === c ? 'selected' : ''}" style="background:${c}" data-pick-l-color="${c}"></button>
+                `).join('')}
+              </div>
+            </div>
+            <button class="primary-cta" id="save-new-leisure">Adicionar botão</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('modal-backdrop').onclick = (e) => {
+      if (e.target.id === 'modal-backdrop') { state.modal = null; renderModal(); }
+    };
+    document.getElementById('modal-close').onclick = () => { state.modal = null; renderModal(); };
+    document.querySelectorAll('[data-remove-leisure]').forEach((btn) => {
+      btn.onclick = async () => {
+        const key = btn.dataset.removeLeisure;
+        const isDefault = DEFAULT_LEISURE.some((d) => d.key === key);
+        if (isDefault) {
+          if (!state.hiddenDefaultLeisure.includes(key)) {
+            state.hiddenDefaultLeisure.push(key);
+          }
+        } else {
+          state.customLeisure = state.customLeisure.filter((c) => c.key !== key);
+        }
+        await saveLeisureSettings();
+        render();
+      };
+    });
+    document.querySelectorAll('[data-pick-l-icon]').forEach((b) => {
+      b.onclick = () => {
+        draftLeisureIcon = b.dataset.pickLIcon;
+        renderModal();
+      };
+    });
+    document.querySelectorAll('[data-pick-l-color]').forEach((b) => {
+      b.onclick = () => {
+        draftLeisureColor = b.dataset.pickLColor;
+        renderModal();
+      };
+    });
+    document.getElementById('save-new-leisure').onclick = async () => {
+      const name = document.getElementById('leisure-name-input').value.trim();
+      if (!name) return;
+      const key = `custom-${Date.now()}`;
+      state.customLeisure.push({ key, label: name, icon: draftLeisureIcon, color: draftLeisureColor });
+      await saveLeisureSettings();
+      state.modal = null;
+      render();
+    };
+    return;
+  }
+
+  if (state.modal.type === 'day-detail') {
+    const dateStr = state.modal.date;
+    const showForm = !!state.modal.showRemForm;
+    const day = await getDay(dateStr);
+    const st = calcDayStats(day);
+    const datePt = formatDatePt(dateStr);
+    const leisureList = getAllLeisureItems();
+
+    container.innerHTML = `
+      <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal-sheet">
+          <div class="modal-header">
+            <div>
+              <h2 class="modal-title" style="text-transform:capitalize">${datePt.main}</h2>
+              <p style="font-size:12px;color:var(--muted);text-transform:capitalize">${datePt.sub}</p>
+            </div>
+            <button class="modal-close" id="modal-close">${ICONS.x}</button>
+          </div>
+
+          <div class="summary-stats-row">
+            <div class="summary-stat-box summary-ring-box">
+              <div class="summary-ring" style="--pct:${st.pct};--ring-fill:${st.isPerfect ? '#10b981' : '#2563eb'}">
+                <span>${st.pct}%</span>
+              </div>
+            </div>
+            <div class="summary-stat-box">
+              <strong style="color:#0284c7">${st.waterMl} ml</strong>
+              <span>Água</span>
+            </div>
+            <div class="summary-stat-box">
+              <strong style="color:${st.sleepOk ? '#059669' : '#4f46e5'}">${formatDuration(st.sleepMinutes)}</strong>
+              <span>Sono ${st.sleepOk ? '(8h+)' : ''}</span>
+            </div>
+          </div>
+
+          <div>
+            <label class="field-label">Hábitos (toque para marcar)</label>
+            <div class="summary-chip-row">
+              ${HABITS.map((h) => `
+                <button class="summary-pill ${day.habits[h.key] ? 'on' : ''}" style="--pill-color:${h.color};border:none;cursor:pointer" data-modal-toggle-habit="${h.key}">
+                  ${ICONS[h.icon]} ${h.label}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div>
+            <label class="field-label">Alimentação (${st.mealsOk}/${MEALS.length})</label>
+            <div class="summary-chip-row">
+              ${MEALS.map((m) => `
+                <button class="summary-pill ${day.meals[m.key] ? 'on' : ''}" style="--pill-color:${m.color};border:none;cursor:pointer" data-modal-toggle-meal="${escapeHtml(m.key)}">
+                  ${ICONS[m.icon]} ${m.label}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div>
+            <label class="field-label">Lazer / Social neste dia (toque para marcar)</label>
+            <div class="summary-chip-row">
+              ${leisureList.map((l) => `
+                <button class="summary-pill ${day.leisure[l.key] ? 'on' : ''}" style="--pill-color:${l.color};border:none;cursor:pointer" data-modal-toggle-leisure="${escapeHtml(l.key)}">
+                  ${ICONS[l.icon] || ICONS.sparkles} ${escapeHtml(l.label)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          ${day.reminders.length ? `
+            <div>
+              <label class="field-label">Lembretes do dia</label>
+              <div class="reminder-list-card">
+                ${day.reminders.map((r, i) => `
+                  <div class="reminder-item">
+                    <div class="reminder-left">
+                      <div class="reminder-icon-badge" style="background:${r.color || '#ec4899'}">${ICONS[r.icon] || ICONS.bell}</div>
+                      <div>
+                        <div class="reminder-text">${escapeHtml(r.text)}</div>
+                        ${r.time ? `<div class="reminder-time">${escapeHtml(r.time)}</div>` : ''}
+                      </div>
+                    </div>
+                    <button class="reminder-del" data-del-modal-rem="${i}" aria-label="Excluir">${ICONS.trash}</button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          ${showForm ? `
+            <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:10px">
+              <label class="field-label" style="margin:0">Novo lembrete, marcação ou observação</label>
+              <input class="field-input" id="rem-text-input" placeholder="Ex.: Prova de Cálculo, Festa do João..." />
+              <input class="field-input" id="rem-time-input" type="time" />
+              <div class="icon-picker-grid">
+                ${REMINDER_ICON_CHOICES.map((ic) => `
+                  <button class="icon-pick-btn ${draftRemIcon === ic ? 'selected' : ''}" data-pick-r-icon="${ic}">
+                    ${ICONS[ic]}
+                  </button>
+                `).join('')}
+              </div>
+              <div class="color-picker-row">
+                ${COLOR_CHOICES.slice(0, 6).map((c) => `
+                  <button class="color-swatch ${draftRemColor === c ? 'selected' : ''}" style="background:${c}" data-pick-r-color="${c}"></button>
+                `).join('')}
+              </div>
+              <button class="primary-cta blue" id="save-new-reminder">${ICONS.plus} Salvar lembrete</button>
+            </div>
+          ` : `
+            <button class="primary-cta blue" id="btn-expand-rem-form">${ICONS.bell} Adicionar lembrete</button>
+          `}
+
+          <button class="secondary-cta" id="btn-modal-open-daily">Abrir dia completo no Diário</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('modal-backdrop').onclick = (e) => {
+      if (e.target.id === 'modal-backdrop') { state.modal = null; renderModal(); }
+    };
+    document.getElementById('modal-close').onclick = () => { state.modal = null; renderModal(); };
+
+    document.querySelectorAll('[data-modal-toggle-habit]').forEach((btn) => {
+      btn.onclick = async () => {
+        const key = btn.dataset.modalToggleHabit;
+        const d = await getDay(dateStr);
+        d.habits[key] = !d.habits[key];
+        await saveDay(d);
+        render();
+      };
+    });
+
+    document.querySelectorAll('[data-modal-toggle-meal]').forEach((btn) => {
+      btn.onclick = async () => {
+        const key = btn.dataset.modalToggleMeal;
+        const d = await getDay(dateStr);
+        d.meals[key] = !d.meals[key];
+        await saveDay(d);
+        render();
+      };
+    });
+
+    document.querySelectorAll('[data-modal-toggle-leisure]').forEach((btn) => {
+      btn.onclick = async () => {
+        const key = btn.dataset.modalToggleLeisure;
+        const d = await getDay(dateStr);
+        d.leisure[key] = !d.leisure[key];
+        await saveDay(d);
+        render();
+      };
+    });
+
+    document.querySelectorAll('[data-del-modal-rem]').forEach((btn) => {
+      btn.onclick = async () => {
+        const d = await getDay(dateStr);
+        d.reminders.splice(Number(btn.dataset.delModalRem), 1);
+        await saveDay(d);
+        render();
+      };
+    });
+
+    const expandBtn = document.getElementById('btn-expand-rem-form');
+    if (expandBtn) {
+      expandBtn.onclick = () => {
+        state.modal.showRemForm = true;
+        renderModal();
+      };
+    }
+
+    if (showForm) {
+      document.querySelectorAll('[data-pick-r-icon]').forEach((b) => {
+        b.onclick = () => {
+          draftRemIcon = b.dataset.pickRIcon;
+          renderModal();
+        };
+      });
+      document.querySelectorAll('[data-pick-r-color]').forEach((b) => {
+        b.onclick = () => {
+          draftRemColor = b.dataset.pickRColor;
+          renderModal();
+        };
+      });
+      document.getElementById('save-new-reminder').onclick = async () => {
+        const text = document.getElementById('rem-text-input').value.trim();
+        const time = document.getElementById('rem-time-input').value;
+        if (!text) return;
+        const d = await getDay(dateStr);
+        d.reminders.push({ text, time, icon: draftRemIcon, color: draftRemColor });
+        await saveDay(d);
+        state.modal.showRemForm = false;
+        checkAndFireNotifications();
+        render();
+      };
+    }
+
+    document.getElementById('btn-modal-open-daily').onclick = () => {
+      state.selectedDate = dateStr;
+      state.modal = null;
+      state.tab = 'hoje';
+      document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.tab === 'hoje'));
+      render();
+    };
+  }
+
+  if (state.modal.type === 'notifications') {
+    const log = getNotifLog();
+    const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+    container.innerHTML = `
+      <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal-sheet">
+          <div class="modal-header">
+            <h2 class="modal-title">Notificações (Offline)</h2>
+            <button class="modal-close" id="modal-close">${ICONS.x}</button>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            ${perm === 'granted'
+              ? '<span class="card-badge done">Notificações do aparelho ativas</span>'
+              : perm === 'denied'
+                ? '<span class="card-badge" style="color:#b91c1c;background:#fee2e2">Permissão bloqueada (usando aviso no app)</span>'
+                : '<button class="primary-cta blue" id="btn-req-notif-perm">Ativar notificações do aparelho</button>'}
+            <button class="secondary-cta" id="btn-test-notif">Testar notificação</button>
+          </div>
+
+          <div>
+            <label class="field-label">Agenda diária automática</label>
+            <div class="notif-schedule-grid">
+              ${MEAL_SCHEDULE.map((m) => `<div class="notif-sched-chip"><span>${m.key}</span><span>${m.time}</span></div>`).join('')}
+              <div class="notif-sched-chip"><span>Água (3/3/2)</span><span>8x/dia</span></div>
+              <div class="notif-sched-chip"><span>Hábitos</span><span>3 períodos</span></div>
+              <div class="notif-sched-chip"><span>Lembretes</span><span>3d/2d/1d/dia</span></div>
+            </div>
+          </div>
+
+          <div>
+            <label class="field-label">Alertas recentes (${log.length})</label>
+            ${log.length ? `
+              <div class="reminder-list-card">
+                ${log.slice(0, 20).map((n) => `
+                  <div class="notif-row ${n.read ? '' : 'unread'}">
+                    <div class="notif-row-head">
+                      <span class="notif-row-title">${escapeHtml(n.title)}</span>
+                      <span class="notif-row-time">${formatTimeShort(n.ts)}</span>
+                    </div>
+                    <div class="notif-row-body">${escapeHtml(n.body)}</div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : '<p style="font-size:12px;color:var(--muted)">Nenhum alerta disparado ainda.</p>'}
+          </div>
+        </div>
+      </div>
+    `;
+
+    markAllNotifsRead();
+
+    document.getElementById('modal-backdrop').onclick = (e) => {
+      if (e.target.id === 'modal-backdrop') { state.modal = null; renderModal(); }
+    };
+    document.getElementById('modal-close').onclick = () => { state.modal = null; renderModal(); };
+
+    const reqBtn = document.getElementById('btn-req-notif-perm');
+    if (reqBtn) {
+      reqBtn.onclick = async () => {
+        if ('Notification' in window) {
+          await Notification.requestPermission();
+        }
+        renderModal();
+      };
+    }
+
+    document.getElementById('btn-test-notif').onclick = () => {
+      pushNotification({
+        id: `test-${Date.now()}`,
+        title: 'Teste de Notificação',
+        body: 'Tudo funcionando localmente no seu aparelho (mesmo offline).',
+        force: true
+      });
+      renderModal();
+    };
+  }
+}
+
+/* =========================================================
+ * Offline Notification Engine (inspired by geradorCampo)
+ * Dedup by id + native Notification API + in-app Toast fallback
+ * ========================================================= */
+function getFiredNotifs() {
+  try {
+    return JSON.parse(localStorage.getItem(NOTIF_FIRED_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function saveFiredNotifs(map) {
+  try {
+    localStorage.setItem(NOTIF_FIRED_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+function getNotifLog() {
+  try {
+    return JSON.parse(localStorage.getItem(NOTIF_LOG_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function saveNotifLog(list) {
+  try {
+    localStorage.setItem(NOTIF_LOG_KEY, JSON.stringify(list.slice(0, MAX_NOTIF_LOG)));
+  } catch {}
+}
+
+function updateNotifBadge() {
+  const badge = document.getElementById('notif-badge');
+  if (!badge) return;
+  const unread = getNotifLog().filter((n) => !n.read).length;
+  if (unread > 0) {
+    badge.hidden = false;
+    badge.textContent = unread > 9 ? '9+' : String(unread);
+  } else {
+    badge.hidden = true;
+  }
+}
+
+function markAllNotifsRead() {
+  const log = getNotifLog().map((n) => ({ ...n, read: true }));
+  saveNotifLog(log);
+  updateNotifBadge();
+}
+
+function showToast(title, body) {
+  const stack = document.getElementById('toast-stack');
+  if (!stack) return;
+  const el = document.createElement('div');
+  el.className = 'toast-item';
+  el.innerHTML = `
+    <div style="min-width:0">
+      <div class="toast-title">${escapeHtml(title)}</div>
+      <div class="toast-body">${escapeHtml(body)}</div>
+    </div>
+    <button class="toast-close" aria-label="Fechar">${ICONS.x}</button>
+  `;
+  const remove = () => el.remove();
+  el.querySelector('.toast-close').onclick = remove;
+  stack.appendChild(el);
+  setTimeout(remove, 6000);
+}
+
+async function fireNativeNotification(id, title, body) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg && reg.showNotification) {
+        await reg.showNotification(title, {
+          body,
+          tag: id,
+          renotify: false
+        });
+        return;
+      }
+    }
+    new Notification(title, { body, tag: id });
+  } catch {
+    // Fallback já ocorre via toast in-app
+  }
+}
+
+function pushNotification({ id, title, body, force = false }) {
+  const fired = getFiredNotifs();
+  if (!force && fired[id]) return;
+  fired[id] = new Date().toISOString();
+  saveFiredNotifs(fired);
+
+  const log = getNotifLog();
+  log.unshift({ id, title, body, ts: new Date().toISOString(), read: false });
+  saveNotifLog(log);
+
+  void fireNativeNotification(id, title, body);
+}
+
+function hhmmToMin(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+async function checkAndFireNotifications() {
+  const now = new Date();
+  const todayIso = toISODate(now);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const todayDate = parseISODate(todayIso);
+
+  const allDays = await getAllDays();
+  const today = allDays[todayIso] || normalizeDay(null, todayIso);
+  const todayStats = calcDayStats(today);
+
+  // 1) Lembretes marcados (3 dias antes, 2 dias antes, 1 dia antes e no próprio dia)
+  for (const [dateStr, day] of Object.entries(allDays)) {
+    if (!day.reminders || !day.reminders.length) continue;
+    const targetDate = parseISODate(dateStr);
+    const diffDays = Math.round((targetDate - todayDate) / 86400000);
+    if (diffDays < 0 || diffDays > 3) continue;
+
+    const prefix =
+      diffDays === 0 ? 'Hoje' :
+      diffDays === 1 ? 'Amanhã' :
+      `Em ${diffDays} dias`;
+
+    day.reminders.forEach((rem, idx) => {
+      pushNotification({
+        id: `rem-${dateStr}-${idx}-${diffDays}d`,
+        title: `${prefix}: lembrete`,
+        body: `${rem.text}${rem.time ? ` às ${rem.time}` : ''}`
+      });
+    });
+  }
+
+  // 2) Refeições diárias nos horários definidos (apenas se ainda não marcadas)
+  for (const meal of MEAL_SCHEDULE) {
+    const targetMin = hhmmToMin(meal.time);
+    if (nowMin >= targetMin && !today.meals[meal.key]) {
+      pushNotification({
+        id: `meal-${todayIso}-${meal.key}`,
+        title: `Hora: ${meal.key} (${meal.time})`,
+        body: `Você ainda não marcou ${meal.key} hoje.`
+      });
+    }
+  }
+
+  // 3) Água (3 manhã, 3 tarde, 2 noite) — informa apenas quanto falta para a meta
+  // Dispara apenas o slot mais recente atingido (sem spam de slots passados no mesmo momento)
+  const remainingWater = Math.max(0, 2000 - todayStats.waterMl);
+  if (remainingWater > 0) {
+    const dueWaterSlots = WATER_SCHEDULE.filter((slot) => nowMin >= hhmmToMin(slot.time));
+    if (dueWaterSlots.length > 0) {
+      const latestSlot = dueWaterSlots[dueWaterSlots.length - 1];
+      const fired = getFiredNotifs();
+      for (const oldSlot of dueWaterSlots.slice(0, -1)) {
+        fired[`water-${todayIso}-${oldSlot.id}`] = fired[`water-${todayIso}-${oldSlot.id}`] || new Date().toISOString();
+      }
+      saveFiredNotifs(fired);
+      pushNotification({
+        id: `water-${todayIso}-${latestSlot.id}`,
+        title: `Água (${latestSlot.period} • ${latestSlot.time})`,
+        body: `Faltam ${remainingWater} ml para bater sua meta de água hoje.`
+      });
+    }
+  }
+
+  // 4) Hábitos (1x por período: manhã, tarde e noite)
+  const currentPeriod = HABIT_PERIODS.find((p) => nowMin >= p.startMin && nowMin <= p.endMin);
+  if (currentPeriod) {
+    const missingHabits = HABITS.filter((h) => !today.habits[h.key]).map((h) => h.label);
+    if (missingHabits.length > 0) {
+      pushNotification({
+        id: `habit-${todayIso}-${currentPeriod.id}`,
+        title: `Hábitos (${currentPeriod.label})`,
+        body: `Você ainda não completou: ${missingHabits.join(', ')}.`
+      });
+    }
+  }
+}
+
+document.getElementById('btn-sleep-toggle').onclick = () => {
+  void toggleSleepState();
+};
+
+// Request native system notification permission once on first user gesture
+if ('Notification' in window && Notification.permission === 'default') {
+  const askOnce = () => {
+    Notification.requestPermission().then(() => {
+      void checkAndFireNotifications();
+    });
+    document.removeEventListener('click', askOnce);
+  };
+  document.addEventListener('click', askOnce, { once: true });
+}
+
+document.querySelectorAll('.nav-item').forEach((btn) => {
+  btn.onclick = () => {
+    haptic(10);
+    state.tab = btn.dataset.tab;
+    state.animateView = true;
+    document.querySelectorAll('.nav-item').forEach((n) => n.classList.remove('active'));
+    btn.classList.add('active');
+    render();
+  };
+});
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').then((reg) => {
+    document.getElementById('btn-check-update').onclick = () => {
+      reg.update().then(() => alert('Verificação de atualização concluída!'));
+    };
+  });
+}
+
+window.addEventListener('focus', () => { void checkAndFireNotifications(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) void checkAndFireNotifications();
+});
+
+function dismissSplash() {
+  const splash = document.getElementById('splash-screen');
+  if (!splash || splash.classList.contains('hide')) return;
+  splash.classList.add('hide');
+  setTimeout(() => splash.remove(), 520);
+}
+
+const splashEl = document.getElementById('splash-screen');
+if (splashEl) {
+  splashEl.onclick = dismissSplash;
+  setTimeout(dismissSplash, 1950);
+}
+
+(async () => {
+  updateNetworkStatus();
+  await loadSettings();
+  updateSleepHeaderBtn();
+  updateNotifBadge();
+  await render();
+  void checkAndFireNotifications();
+  setInterval(() => { void checkAndFireNotifications(); }, 30000);
+})();

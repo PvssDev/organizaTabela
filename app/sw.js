@@ -1,10 +1,12 @@
-const CACHE_NAME = 'organiza-app-v29';
+const CACHE_NAME = 'organiza-app-v58';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
-  './manifest.json'
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {

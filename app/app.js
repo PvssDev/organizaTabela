@@ -113,9 +113,118 @@ const COLOR_CHOICES = ['#ec4899', '#2563eb', '#10b981', '#f97316', '#8b5cf6', '#
 
 const AREAS = ['Acadêmico', 'Profissional', 'Pessoal', 'Financeiro'];
 
+const APP_VERSION = '58';
+const THEME_MODE_KEY = 'organiza_theme_mode_v1';
+const NOTIF_RULES_KEY = 'organiza_notif_rules_v1';
+
+function getDefaultNotifRules() {
+  return [
+    ...MEAL_SCHEDULE.map((m) => ({
+      id: `meal:${m.key}`,
+      type: 'meal',
+      mealKey: m.key,
+      enabled: true,
+      title: `Hora: ${m.key}`,
+      body: `Você ainda não marcou ${m.key} hoje.`,
+      scheduleMode: 'fixed',
+      time: m.time,
+      endTime: '22:00',
+      intervalMinutes: 120
+    })),
+    {
+      id: 'water:daily',
+      type: 'water',
+      enabled: true,
+      title: 'Água',
+      body: 'Faltam {remaining} ml para bater sua meta de água hoje.',
+      scheduleMode: 'interval',
+      time: '08:30',
+      endTime: '21:30',
+      intervalMinutes: 90
+    },
+    {
+      id: 'habits:daily',
+      type: 'habits',
+      enabled: true,
+      title: 'Hábitos do período',
+      body: 'Você ainda não completou: {missing}.',
+      scheduleMode: 'interval',
+      time: '09:00',
+      endTime: '21:00',
+      intervalMinutes: 240
+    },
+    {
+      id: 'reminders:advance',
+      type: 'reminders',
+      enabled: true,
+      title: 'Lembretes do calendário',
+      body: 'Avisar 3d, 2d, 1d antes e no próprio dia.',
+      scheduleMode: 'days',
+      time: '09:00',
+      endTime: '22:00',
+      intervalMinutes: 60
+    }
+  ];
+}
+
+function getNotifRules() {
+  try {
+    const raw = localStorage.getItem(NOTIF_RULES_KEY);
+    if (!raw) return getDefaultNotifRules();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || !parsed.length) return getDefaultNotifRules();
+    return parsed;
+  } catch {
+    return getDefaultNotifRules();
+  }
+}
+
+function saveNotifRules(rules) {
+  localStorage.setItem(NOTIF_RULES_KEY, JSON.stringify(rules));
+  void syncNativeScheduledNotifications();
+}
+
+function formatRuleTimingBadge(rule) {
+  if (!rule.enabled) return 'Off';
+  if (rule.scheduleMode === 'days') return '3d/2d/1d/dia';
+  if (rule.scheduleMode === 'interval') {
+    const mins = Math.max(5, Number(rule.intervalMinutes) || 60);
+    if (mins >= 60 && mins % 60 === 0) return `A cada ${mins / 60}h`;
+    if (mins > 60) return `A cada ${Math.floor(mins / 60)}h${mins % 60}`;
+    return `A cada ${mins}m`;
+  }
+  return rule.time || '09:00';
+}
+
+function getRuleSlotsForDay(rule) {
+  if (!rule.enabled) return [];
+  if (rule.scheduleMode === 'interval') {
+    const startMin = hhmmToMin(rule.time || '08:00');
+    const endMin = hhmmToMin(rule.endTime || '22:00');
+    const step = Math.max(5, Number(rule.intervalMinutes) || 60);
+    const slots = [];
+    for (let m = startMin; m <= endMin; m += step) {
+      const hh = String(Math.floor(m / 60)).padStart(2, '0');
+      const mm = String(m % 60).padStart(2, '0');
+      slots.push(`${hh}:${mm}`);
+    }
+    return slots;
+  }
+  if (rule.scheduleMode === 'fixed') {
+    return String(rule.time || '09:00')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => /^\d{2}:\d{2}$/.test(s));
+  }
+  return [];
+}
+
 const state = {
   tab: 'hoje',
   calMode: 'mensal',
+  calFilter: 'all',
+  themeMode: localStorage.getItem(THEME_MODE_KEY) || 'light',
+  themeTestOverride: null,
   selectedDate: toISODate(new Date()),
   daysCache: {},
   areasCache: {},
@@ -282,7 +391,10 @@ async function saveDay(dayData) {
   return new Promise((resolve) => {
     const tx = db.transaction('days', 'readwrite');
     tx.objectStore('days').put(normalized);
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => {
+      void syncNativeScheduledNotifications();
+      resolve();
+    };
   });
 }
 
@@ -548,10 +660,12 @@ async function render() {
   const subtitle = document.getElementById('header-subtitle');
 
   if (state.tab === 'hoje') {
-    subtitle.textContent = 'PessoalAgender';
-    title.textContent = state.selectedDate === toISODate(new Date()) ? 'Hoje' : formatDatePt(state.selectedDate).main;
-    main.innerHTML = await renderDailyView();
-    bindDailyEvents();
+    state.selectedDate = toISODate(new Date());
+    const todayLabel = formatDatePt(state.selectedDate);
+    subtitle.textContent = `${todayLabel.main} • ${todayLabel.sub}`;
+    title.textContent = 'Hoje';
+    main.innerHTML = await renderDailyView(true);
+    bindDailyEvents(true);
   } else if (state.tab === 'calendario') {
     subtitle.textContent = 'Acompanhamento';
     title.textContent = 'Calendário';
@@ -562,6 +676,11 @@ async function render() {
     title.textContent = 'Áreas';
     main.innerHTML = await renderAreasView();
     bindAreasEvents();
+  } else if (state.tab === 'config') {
+    subtitle.textContent = 'Preferências';
+    title.textContent = 'Configuração';
+    main.innerHTML = await renderConfigView();
+    bindConfigEvents();
   }
 
   if (state.animateView) {
@@ -588,7 +707,7 @@ async function render() {
   }
 }
 
-async function renderDailyView() {
+async function renderDailyView(lockToToday = false) {
   const day = await getDay(state.selectedDate);
   const stats = calcDayStats(day);
   const dateLabel = formatDatePt(state.selectedDate);
@@ -625,14 +744,16 @@ async function renderDailyView() {
   ` : '';
 
   return `
-    <div class="date-nav">
-      <button id="prev-day" aria-label="Dia anterior">${ICONS.chevLeft}</button>
-      <div class="date-nav-label">
-        <strong>${dateLabel.main}</strong>
-        <span>${dateLabel.sub}</span>
+    ${lockToToday ? '' : `
+      <div class="date-nav">
+        <button id="prev-day" aria-label="Dia anterior">${ICONS.chevLeft}</button>
+        <div class="date-nav-label">
+          <strong>${dateLabel.main}</strong>
+          <span>${dateLabel.sub}</span>
+        </div>
+        <button id="next-day" aria-label="Próximo dia">${ICONS.chevRight}</button>
       </div>
-      <button id="next-day" aria-label="Próximo dia">${ICONS.chevRight}</button>
-    </div>
+    `}
 
     <section class="hero-card">
       <div class="hero-top">
@@ -776,9 +897,13 @@ async function renderDailyView() {
   `;
 }
 
-function bindDailyEvents() {
-  document.getElementById('prev-day').onclick = () => shiftDay(-1);
-  document.getElementById('next-day').onclick = () => shiftDay(1);
+function bindDailyEvents(lockToToday = false) {
+  if (!lockToToday) {
+    const prevBtn = document.getElementById('prev-day');
+    const nextBtn = document.getElementById('next-day');
+    if (prevBtn) prevBtn.onclick = () => shiftDay(-1);
+    if (nextBtn) nextBtn.onclick = () => shiftDay(1);
+  }
 
   const remMgr = document.getElementById('open-reminder-from-daily');
   if (remMgr) {
@@ -923,12 +1048,65 @@ async function renderCalendarView() {
   return seg + renderMonthlyView(allDays);
 }
 
+function getCalendarFilterItems() {
+  const leisureList = getAllLeisureItems();
+  return [
+    { key: 'water', label: 'Água', icon: 'droplet', color: '#0284c7' },
+    { key: 'meals', label: 'Alimentação', icon: 'utensils', color: '#0ea5e9' },
+    { key: 'sleep', label: 'Noite / Sono', icon: 'zzz', color: '#4f46e5' },
+    ...HABITS.map((h) => ({ key: `habit:${h.key}`, label: h.label, icon: h.icon, color: h.color })),
+    ...leisureList.map((l) => ({ key: `leisure:${l.key}`, label: l.label, icon: l.icon || 'sparkles', color: l.color })),
+    { key: 'reminders', label: 'Lembretes', icon: 'bell', color: '#ec4899' }
+  ];
+}
+
+function dayMatchesFilter(dayData, filter) {
+  if (filter === 'all') return true;
+  if (!dayData) return false;
+  const st = calcDayStats(dayData);
+  if (filter === 'water') return st.waterMl > 0;
+  if (filter === 'meals') return st.mealsOk > 0;
+  if (filter === 'sleep') return st.sleepMinutes > 0;
+  if (filter === 'reminders') return (dayData.reminders || []).length > 0;
+  if (filter.startsWith('habit:')) return Boolean(dayData.habits?.[filter.slice(6)]);
+  if (filter.startsWith('leisure:')) return Boolean(dayData.leisure?.[filter.slice(8)]);
+  return true;
+}
+
+function renderCalendarFilterBar() {
+  const items = getCalendarFilterItems();
+  const activeItem = items.find((it) => it.key === state.calFilter);
+  const loopItems = [...items, ...items, ...items];
+  return `
+    <div class="cal-filter-card">
+      <div class="cal-filter-side">
+        <span class="cal-filter-title">${activeItem ? escapeHtml(activeItem.label) : 'Filtrar por'}</span>
+        ${activeItem ? '<button class="cal-filter-clear" data-cal-filter="all">Limpar</button>' : ''}
+      </div>
+      <div class="cal-filter-carousel" role="tablist" aria-label="Filtros do calendário">
+        ${loopItems.map((f) => `
+          <button class="cal-filter-icon-btn ${state.calFilter === f.key ? 'active' : ''}" style="--accent:${f.color}" data-cal-filter="${escapeHtml(f.key)}" title="${escapeHtml(f.label)}" aria-label="${escapeHtml(f.label)}">
+            ${ICONS[f.icon] || ICONS.sparkles}
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function getActiveFilterMeta() {
+  if (state.calFilter === 'all') return null;
+  return getCalendarFilterItems().find((it) => it.key === state.calFilter) || null;
+}
+
 function renderWeeklyView(allDays) {
   const base = parseISODate(state.selectedDate);
   const start = new Date(base);
   start.setDate(base.getDate() - base.getDay()); // Domingo
   const weekNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   const monthLabel = base.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+
+  const activeMeta = getActiveFilterMeta();
 
   const stripHtml = [];
   const allLeisure = getAllLeisureItems();
@@ -939,20 +1117,21 @@ function renderWeeklyView(allDays) {
     const iso = toISODate(cur);
     const dayData = allDays[iso];
     const st = dayData ? calcDayStats(dayData) : { heatLevel: 0, hasAnyActivity: false };
-    const activeIcons = dayData
-      ? allLeisure.filter((l) => dayData.leisure[l.key]).map((l) => ICONS[l.icon] || ICONS.sparkles)
-      : [];
     const firstRem = dayData && dayData.reminders.length > 0 ? dayData.reminders[0] : null;
     const isSel = iso === state.selectedDate;
     const emptyClass = !st.hasAnyActivity && !firstRem ? 'empty-day' : '';
+    const matches = dayMatchesFilter(dayData, state.calFilter);
+    const filterDim = !matches ? 'filter-dim' : '';
+    const showFilterIcon = activeMeta && matches;
 
     stripHtml.push(`
-      <button class="week-day-pill ${isSel ? 'selected' : ''} ${emptyClass}" data-week-day="${iso}" data-drop-date="${iso}">
+      <button class="week-day-pill ${isSel ? 'selected' : ''} ${emptyClass} ${filterDim}" data-week-day="${iso}" data-drop-date="${iso}">
         <span class="wd-name">${weekNames[i]}</span>
         <span class="wd-circle-wrap">
           <span class="cal-day lvl-${st.heatLevel} ${st.isPerfect ? 'perfect' : ''} ${iso === todayIso ? 'today' : ''}">
-            ${renderWatermarkIcons(activeIcons)}
-            <span class="cal-day-num">${cur.getDate()}</span>
+            ${showFilterIcon
+              ? `<span class="cal-day-filter-icon">${ICONS[activeMeta.icon] || ICONS.sparkles}</span>`
+              : `<span class="cal-day-num">${cur.getDate()}</span>`}
           </span>
           ${firstRem ? `<span class="cal-rem-icon" style="--rem-color:${firstRem.color || '#ec4899'}" title="${escapeHtml(firstRem.text)}">${ICONS[firstRem.icon] || ICONS.bell}</span>` : ''}
         </span>
@@ -968,6 +1147,8 @@ function renderWeeklyView(allDays) {
 
   const timelineItems = [
     {
+      cat: 'water',
+      filterKey: 'water',
       label: 'Água',
       title: `${selStats.waterMl} / 2000 ml`,
       sub: `${selStats.bottleCount} garrafa(s) • ${selStats.cups} xícara(s)`,
@@ -976,6 +1157,8 @@ function renderWeeklyView(allDays) {
       status: selStats.waterOk ? 'done' : selStats.waterMl > 0 ? 'partial' : 'empty'
     },
     ...HABITS.map((h) => ({
+      cat: 'habits',
+      filterKey: `habit:${h.key}`,
       label: 'Hábito',
       title: h.label,
       sub: selDay.habits[h.key] ? 'Concluído' : 'Não realizado',
@@ -984,6 +1167,8 @@ function renderWeeklyView(allDays) {
       status: selDay.habits[h.key] ? 'done' : 'empty'
     })),
     {
+      cat: 'meals',
+      filterKey: 'meals',
       label: 'Comer',
       title: `Alimentação (${selStats.mealsOk}/${MEALS.length})`,
       sub: selStats.mealsOk > 0
@@ -994,6 +1179,8 @@ function renderWeeklyView(allDays) {
       status: selStats.comerOk ? 'done' : selStats.mealsOk > 0 ? 'partial' : 'empty'
     },
     {
+      cat: 'sleep',
+      filterKey: 'sleep',
       label: 'Sono',
       title: selStats.sleepMinutes > 0 ? `${formatDuration(selStats.sleepMinutes)} dormidos` : 'Sem registro de sono',
       sub: selStats.sleepOk ? 'Meta de 8h atingida' : selStats.sleepMinutes > 0 ? `Faltam ${formatDuration(SLEEP_GOAL_MINUTES - selStats.sleepMinutes)} para 8h` : 'Use o botão Sol / Zzz no cabeçalho',
@@ -1002,6 +1189,8 @@ function renderWeeklyView(allDays) {
       status: selStats.sleepOk ? 'done' : selStats.sleepMinutes > 0 ? 'partial' : 'empty'
     },
     {
+      cat: 'leisure',
+      filterKey: 'leisure',
       label: 'Lazer',
       title: activeLeisure.length ? activeLeisure.map((l) => l.label).join(', ') : 'Sem lazer marcado',
       sub: activeLeisure.length ? `${activeLeisure.length} atividade(s)` : 'Dia sem atividade social registrada',
@@ -1011,6 +1200,8 @@ function renderWeeklyView(allDays) {
       status: activeLeisure.length ? 'done' : 'empty'
     },
     ...selDay.reminders.map((r) => ({
+      cat: 'reminders',
+      filterKey: 'reminders',
       label: r.time || 'Nota',
       title: r.text,
       sub: 'Lembrete do dia',
@@ -1020,10 +1211,21 @@ function renderWeeklyView(allDays) {
     }))
   ];
 
+  const visibleTimelineItems = state.calFilter === 'all'
+    ? timelineItems
+    : state.calFilter.startsWith('leisure:')
+      ? timelineItems.filter((it) => it.cat === 'leisure')
+      : timelineItems.filter((it) => it.filterKey === state.calFilter);
+
   const isCompletelyEmpty = !selStats.hasAnyActivity && selDay.reminders.length === 0;
+  const filterClass = activeMeta
+    ? `has-cal-filter ${activeMeta.color === '#0f172a' ? 'is-black-filter' : ''}`
+    : '';
+  const filterStyle = activeMeta ? `style="--cal-accent:${activeMeta.color}"` : '';
+  const animClass = state.filterJustChanged ? 'cal-filter-anim' : '';
 
   return `
-    <div class="week-strip-card">
+    <div class="week-strip-card ${filterClass} ${animClass}" ${filterStyle}>
       <div class="week-strip-header">
         <span class="week-month-pill">${monthLabel}</span>
         <div class="week-nav-btns">
@@ -1034,7 +1236,7 @@ function renderWeeklyView(allDays) {
       <div class="week-strip">${stripHtml.join('')}</div>
     </div>
 
-    ${renderLeisureDragBar()}
+    ${renderCalendarFilterBar()}
 
     <section class="card">
       <div class="timeline-header">
@@ -1054,8 +1256,8 @@ function renderWeeklyView(allDays) {
         </div>
       ` : ''}
 
-      <div class="timeline-list" style="margin-top:${isCompletelyEmpty ? '12px' : '0'}">
-        ${timelineItems.map((it) => `
+      <div class="timeline-list ${animClass}" style="margin-top:${isCompletelyEmpty ? '12px' : '0'}">
+        ${visibleTimelineItems.length ? visibleTimelineItems.map((it) => `
           <div class="timeline-row" style="--node-color:${it.color}">
             <div class="tl-label">${escapeHtml(it.label)}</div>
             <div class="tl-rail">
@@ -1074,7 +1276,7 @@ function renderWeeklyView(allDays) {
                 : `<div class="tl-icon-chip">${ICONS[it.icon] || ICONS.bell}</div>`}
             </div>
           </div>
-        `).join('')}
+        `).join('') : '<p style="font-size:12px;color:var(--muted);padding:8px 0">Nenhum item neste filtro para o dia selecionado.</p>'}
       </div>
     </section>
   `;
@@ -1216,7 +1418,7 @@ function renderMonthlyView(allDays) {
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const monthLabel = ref.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
   const todayIso = toISODate(new Date());
-  const leisureList = getAllLeisureItems();
+  const activeMeta = getActiveFilterMeta();
 
   const cells = [];
   const totalSlots = Math.ceil((firstDay + daysInMonth) / 7) * 7;
@@ -1225,11 +1427,6 @@ function renderMonthlyView(allDays) {
     const iso = toISODate(cellDate);
     const day = allDays[iso];
     const st = day ? calcDayStats(day) : { heatLevel: 0 };
-    const activeIcons = day
-      ? leisureList
-          .filter((l) => day.leisure[l.key])
-          .map((l) => ICONS[l.icon] || ICONS.sparkles)
-      : [];
     const firstRem = day && day.reminders.length > 0 ? day.reminders[0] : null;
     const classes = [
       'cal-day',
@@ -1238,11 +1435,16 @@ function renderMonthlyView(allDays) {
       iso === todayIso ? 'today' : ''
     ].filter(Boolean).join(' ');
 
+    const matches = !isOtherMonth && dayMatchesFilter(day, state.calFilter);
+    const filterDim = !isOtherMonth && !matches ? 'filter-dim' : '';
+    const showFilterIcon = activeMeta && matches;
+
     cells.push(`
-      <div class="cal-day-wrap ${iso === state.selectedDate ? 'selected' : ''}" data-drop-date="${iso}">
+      <div class="cal-day-wrap ${filterDim}" data-drop-date="${iso}">
         <button class="${classes}" data-month-day="${iso}">
-          ${renderWatermarkIcons(activeIcons)}
-          <span class="cal-day-num">${cellDate.getDate()}</span>
+          ${showFilterIcon
+            ? `<span class="cal-day-filter-icon">${ICONS[activeMeta.icon] || ICONS.sparkles}</span>`
+            : `<span class="cal-day-num">${cellDate.getDate()}</span>`}
         </button>
         ${firstRem ? `<span class="cal-rem-icon" style="--rem-color:${firstRem.color || '#ec4899'}" title="${escapeHtml(firstRem.text)}">${ICONS[firstRem.icon] || ICONS.bell}</span>` : ''}
       </div>
@@ -1263,8 +1465,14 @@ function renderMonthlyView(allDays) {
     pushDayCell(new Date(year, month + 1, d), true);
   }
 
+  const filterClass = activeMeta
+    ? `has-cal-filter ${activeMeta.color === '#0f172a' ? 'is-black-filter' : ''}`
+    : '';
+  const filterStyle = activeMeta ? `style="--cal-accent:${activeMeta.color}"` : '';
+  const animClass = state.filterJustChanged ? 'cal-filter-anim' : '';
+
   return `
-    <div class="month-card">
+    <div class="month-card ${filterClass} ${animClass}" ${filterStyle}>
       <div class="month-title-bar">
         <button class="month-nav-btn" id="prev-month" aria-label="Mês anterior">${ICONS.chevLeft}</button>
         <div class="month-title-text">${monthLabel}</div>
@@ -1293,7 +1501,7 @@ function renderMonthlyView(allDays) {
       </div>
     </div>
 
-    ${renderLeisureDragBar()}
+    ${renderCalendarFilterBar()}
     ${renderUpcomingReminders(allDays, todayIso)}
   `;
 }
@@ -1305,6 +1513,39 @@ function bindCalendarEvents() {
       state.calMode = btn.dataset.mode;
       state.animateView = true;
       render();
+    };
+  });
+
+  const carousel = document.querySelector('.cal-filter-carousel');
+  if (carousel) {
+    const setWidth = carousel.scrollWidth / 3;
+    if (typeof state.filterScrollLeft === 'number') {
+      carousel.scrollLeft = state.filterScrollLeft;
+    } else if (setWidth > 0) {
+      carousel.scrollLeft = setWidth;
+      state.filterScrollLeft = setWidth;
+    }
+    carousel.addEventListener('scroll', () => {
+      const sw = carousel.scrollWidth / 3;
+      if (sw <= 0) return;
+      if (carousel.scrollLeft < sw * 0.5) {
+        carousel.scrollLeft += sw;
+      } else if (carousel.scrollLeft >= sw * 1.5) {
+        carousel.scrollLeft -= sw;
+      }
+      state.filterScrollLeft = carousel.scrollLeft;
+    }, { passive: true });
+  }
+
+  document.querySelectorAll('[data-cal-filter]').forEach((btn) => {
+    btn.onclick = () => {
+      haptic(8);
+      const curCarousel = document.querySelector('.cal-filter-carousel');
+      state.filterScrollLeft = curCarousel ? curCarousel.scrollLeft : 0;
+      const next = btn.dataset.calFilter;
+      state.calFilter = state.calFilter === next ? 'all' : next;
+      state.filterJustChanged = true;
+      render().then(() => { state.filterJustChanged = false; });
     };
   });
 
@@ -1324,8 +1565,8 @@ function bindCalendarEvents() {
     document.getElementById('next-week').onclick = () => shiftDay(7);
 
     const openDaily = () => {
-      state.tab = 'hoje';
-      document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.tab === 'hoje'));
+      state.calMode = 'diario';
+      state.animateView = true;
       render();
     };
     const editBtn = document.getElementById('btn-week-open-daily');
@@ -1352,8 +1593,6 @@ function bindCalendarEvents() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
   });
-
-  bindLeisureDragAndDrop();
     return;
   }
 
@@ -1405,8 +1644,6 @@ function bindCalendarEvents() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
   });
-
-  bindLeisureDragAndDrop();
 }
 
 async function renderAreasView() {
@@ -1468,6 +1705,330 @@ let draftLeisureIcon = LEISURE_ICON_CHOICES[0];
 let draftLeisureColor = COLOR_CHOICES[1];
 let draftRemIcon = REMINDER_ICON_CHOICES[0];
 let draftRemColor = COLOR_CHOICES[0];
+
+function getFluidThemeByHour(hour = new Date().getHours()) {
+  if (hour >= 5 && hour < 15) return 'dia';
+  if (hour >= 15 && hour < 19) return 'tarde';
+  return 'noite';
+}
+
+function getEffectiveTheme() {
+  if (state.themeTestOverride) return state.themeTestOverride;
+  if (state.themeMode === 'fluid') return getFluidThemeByHour();
+  return state.themeMode || 'light';
+}
+
+let starRafId = null;
+let starParticles = [];
+
+function spawnStar(w, h, randomProgress = false) {
+  const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.1; // suave para cima/diagonal
+  const speed = 0.08 + Math.random() * 0.16;
+  const maxLife = 420 + Math.random() * 540; // ~7s a 16s a 60fps
+  return {
+    x: Math.random() * w,
+    y: Math.random() * h,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    r: 0.8 + Math.random() * 1.5,
+    peak: 0.35 + Math.random() * 0.6,
+    life: randomProgress ? Math.random() * maxLife : 0,
+    maxLife
+  };
+}
+
+function syncStarlight(theme) {
+  const shouldRun = theme === 'dark' || theme === 'noite';
+  let canvas = document.getElementById('starlight-canvas');
+
+  if (!shouldRun) {
+    if (starRafId) {
+      cancelAnimationFrame(starRafId);
+      starRafId = null;
+    }
+    return;
+  }
+
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.id = 'starlight-canvas';
+    document.body.prepend(canvas);
+  }
+
+  if (starRafId) return;
+
+  const ctx = canvas.getContext('2d');
+  const resize = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  resize();
+  window.addEventListener('resize', resize);
+
+  const targetCount = 34 + Math.floor(Math.random() * 14);
+  starParticles = Array.from({ length: targetCount }, () =>
+    spawnStar(window.innerWidth, window.innerHeight, true)
+  );
+
+  const tick = () => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    ctx.clearRect(0, 0, w, h);
+
+    for (let i = 0; i < starParticles.length; i++) {
+      const s = starParticles[i];
+      s.life += 1;
+      s.x += s.vx;
+      s.y += s.vy;
+
+      if (s.life >= s.maxLife) {
+        starParticles[i] = spawnStar(w, h, false);
+        continue;
+      }
+
+      const progress = s.life / s.maxLife;
+      const alpha = Math.sin(progress * Math.PI) * s.peak;
+      if (alpha <= 0.01) continue;
+
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(248, 250, 252, ${alpha.toFixed(3)})`;
+      if (s.r > 1.7) {
+        ctx.shadowBlur = 6;
+        ctx.shadowColor = `rgba(224, 242, 254, ${(alpha * 0.7).toFixed(3)})`;
+      } else {
+        ctx.shadowBlur = 0;
+      }
+      ctx.fill();
+    }
+
+    starRafId = requestAnimationFrame(tick);
+  };
+
+  starRafId = requestAnimationFrame(tick);
+}
+
+function applyTheme() {
+  const theme = getEffectiveTheme();
+  document.documentElement.setAttribute('data-theme', theme);
+  const metaColorMap = {
+    light: '#f4f6fb',
+    dark: '#0b1120',
+    dia: '#f0f7ff',
+    tarde: '#fff7ed',
+    noite: '#070b19'
+  };
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', metaColorMap[theme] || '#f4f6fb');
+  syncStarlight(theme);
+}
+
+async function renderConfigView() {
+  const nativeLN = getNativeLocalNotifications();
+  if (nativeLN && !state.nativeNotifPermChecked) {
+    state.nativeNotifPermChecked = true;
+    try {
+      const res = await nativeLN.checkPermissions();
+      state.nativeNotifPerm = res?.display === 'granted' ? 'granted' : res?.display === 'denied' ? 'denied' : 'default';
+    } catch {}
+  }
+
+  const perm = nativeLN
+    ? (state.nativeNotifPerm || 'default')
+    : ('Notification' in window ? Notification.permission : 'unsupported');
+  const log = getNotifLog();
+  const effective = getEffectiveTheme();
+  const themeNames = {
+    light: 'Modo Claro',
+    dark: 'Modo Escuro',
+    dia: 'Tema Dia (05h–15h)',
+    tarde: 'Tema Tarde (15h–19h)',
+    noite: 'Tema Noite (19h–05h)'
+  };
+
+  return `
+    <section class="card">
+      <div class="card-header">
+        <span class="card-title">${ICONS.sun} Aparência e Tema</span>
+        <span class="card-badge">${themeNames[effective] || effective}</span>
+      </div>
+
+      <div class="config-mode-grid">
+        <button class="config-mode-btn ${!state.themeTestOverride && state.themeMode === 'light' ? 'active' : ''}" data-theme-mode="light">
+          ${ICONS.sun}
+          <span>Claro</span>
+        </button>
+        <button class="config-mode-btn ${!state.themeTestOverride && state.themeMode === 'dark' ? 'active' : ''}" data-theme-mode="dark">
+          ${ICONS.moon}
+          <span>Escuro</span>
+        </button>
+        <button class="config-mode-btn ${!state.themeTestOverride && state.themeMode === 'fluid' ? 'active' : ''}" data-theme-mode="fluid">
+          ${ICONS.sparkles}
+          <span>Fluido</span>
+        </button>
+      </div>
+
+      <p style="font-size:11.5px;color:var(--muted);margin-top:8px">
+        O modo <strong>Fluido</strong> muda as cores automaticamente conforme o horário (Dia, Tarde e Noite).
+      </p>
+
+      <div class="config-test-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <span class="field-label" style="margin:0">Teste Tema</span>
+          ${state.themeTestOverride
+            ? '<button class="card-badge" id="btn-clear-theme-test" style="border:none;cursor:pointer">Sair do teste</button>'
+            : '<span style="font-size:11px;color:var(--muted)">Pré-visualize cada horário</span>'}
+        </div>
+        <div class="config-test-grid">
+          <button class="config-test-btn ${effective === 'dia' ? 'active' : ''}" data-test-theme="dia">
+            <span class="config-swatch dia"></span>
+            <span>Tema Dia</span>
+          </button>
+          <button class="config-test-btn ${effective === 'tarde' ? 'active' : ''}" data-test-theme="tarde">
+            <span class="config-swatch tarde"></span>
+            <span>Tema Tarde</span>
+          </button>
+          <button class="config-test-btn ${effective === 'noite' ? 'active' : ''}" data-test-theme="noite">
+            <span class="config-swatch noite"></span>
+            <span>Tema Noite</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <span class="card-title">${ICONS.bell} Notificações</span>
+        <span class="card-badge ${perm === 'granted' ? 'done' : ''}">${perm === 'granted' ? 'Ativas' : perm === 'denied' ? 'Bloqueadas' : 'Pendente'}</span>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+        ${perm === 'granted'
+          ? '<span class="card-badge done">Notificações do aparelho ativas</span>'
+          : perm === 'denied'
+            ? '<span class="card-badge" style="color:#b91c1c;background:#fee2e2">Permissão bloqueada (verifique nas configs do aparelho)</span>'
+            : '<button class="primary-cta blue" id="cfg-req-notif-perm">Ativar notificações do aparelho</button>'}
+        <button class="secondary-cta" id="cfg-test-notif">Testar notificação</button>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+        <label class="field-label" style="margin:0">Agenda diária automática (toque para editar)</label>
+        <button class="card-badge" id="cfg-add-notif-rule" style="border:none;cursor:pointer">+ Nova</button>
+      </div>
+      <div class="notif-schedule-grid" style="margin-bottom:12px">
+        ${getNotifRules().map((r) => `
+          <button class="notif-sched-chip interactive ${r.enabled ? '' : 'disabled'}" data-edit-notif-rule="${escapeHtml(r.id)}">
+            <span>${escapeHtml(r.title)}</span>
+            <span>${escapeHtml(formatRuleTimingBadge(r))}</span>
+          </button>
+        `).join('')}
+      </div>
+
+      <label class="field-label">Alertas recentes (${log.length})</label>
+      ${log.length ? `
+        <div class="reminder-list-card">
+          ${log.slice(0, 10).map((n) => `
+            <div class="notif-row ${n.read ? '' : 'unread'}">
+              <div class="notif-row-head">
+                <span class="notif-row-title">${escapeHtml(n.title)}</span>
+                <span class="notif-row-time">${formatTimeShort(n.ts)}</span>
+              </div>
+              <div class="notif-row-body">${escapeHtml(n.body)}</div>
+            </div>
+          `).join('')}
+        </div>
+      ` : '<p style="font-size:12px;color:var(--muted)">Nenhum alerta disparado ainda.</p>'}
+    </section>
+  `;
+}
+
+function bindConfigEvents() {
+  document.querySelectorAll('[data-theme-mode]').forEach((btn) => {
+    btn.onclick = () => {
+      haptic(8);
+      state.themeTestOverride = null;
+      state.themeMode = btn.dataset.themeMode;
+      localStorage.setItem(THEME_MODE_KEY, state.themeMode);
+      applyTheme();
+      render();
+    };
+  });
+
+  document.querySelectorAll('[data-test-theme]').forEach((btn) => {
+    btn.onclick = () => {
+      haptic(8);
+      state.themeTestOverride = btn.dataset.testTheme;
+      applyTheme();
+      render();
+    };
+  });
+
+  const clearTestBtn = document.getElementById('btn-clear-theme-test');
+  if (clearTestBtn) {
+    clearTestBtn.onclick = () => {
+      haptic(8);
+      state.themeTestOverride = null;
+      applyTheme();
+      render();
+    };
+  }
+
+  const reqBtn = document.getElementById('cfg-req-notif-perm');
+  if (reqBtn) {
+    reqBtn.onclick = async () => {
+      const ln = getNativeLocalNotifications();
+      if (ln) {
+        const res = await ln.requestPermissions();
+        state.nativeNotifPerm = res?.display === 'granted' ? 'granted' : res?.display === 'denied' ? 'denied' : 'default';
+        if (state.nativeNotifPerm === 'granted') {
+          await syncNativeScheduledNotifications();
+        }
+      } else if ('Notification' in window) {
+        await Notification.requestPermission();
+      }
+      render();
+    };
+  }
+
+  const testBtn = document.getElementById('cfg-test-notif');
+  if (testBtn) {
+    testBtn.onclick = async () => {
+      const ln = getNativeLocalNotifications();
+      if (ln && state.nativeNotifPerm !== 'granted') {
+        const res = await ln.requestPermissions();
+        state.nativeNotifPerm = res?.display === 'granted' ? 'granted' : 'denied';
+      } else if (!ln && 'Notification' in window && Notification.permission === 'default') {
+        await Notification.requestPermission();
+      }
+      pushNotification({
+        id: `test-${Date.now()}`,
+        title: 'Teste de Notificação',
+        body: 'Tudo funcionando localmente no seu aparelho (mesmo offline).',
+        force: true
+      });
+      render();
+    };
+  }
+
+  document.querySelectorAll('[data-edit-notif-rule]').forEach((btn) => {
+    btn.onclick = () => {
+      haptic(8);
+      state.modal = { type: 'edit-notif-rule', ruleId: btn.dataset.editNotifRule };
+      renderModal();
+    };
+  });
+
+  const addNotifRuleBtn = document.getElementById('cfg-add-notif-rule');
+  if (addNotifRuleBtn) {
+    addNotifRuleBtn.onclick = () => {
+      haptic(8);
+      state.modal = { type: 'edit-notif-rule', ruleId: null };
+      renderModal();
+    };
+  }
+}
 
 async function renderModal() {
   let container = document.getElementById('modal-root');
@@ -1560,16 +2121,18 @@ async function renderModal() {
         render();
       };
     });
-    document.querySelectorAll('[data-pick-l-icon]').forEach((b) => {
+    const lIconBtns = document.querySelectorAll('[data-pick-l-icon]');
+    lIconBtns.forEach((b) => {
       b.onclick = () => {
         draftLeisureIcon = b.dataset.pickLIcon;
-        renderModal();
+        lIconBtns.forEach((x) => x.classList.toggle('selected', x === b));
       };
     });
-    document.querySelectorAll('[data-pick-l-color]').forEach((b) => {
+    const lColorBtns = document.querySelectorAll('[data-pick-l-color]');
+    lColorBtns.forEach((b) => {
       b.onclick = () => {
         draftLeisureColor = b.dataset.pickLColor;
-        renderModal();
+        lColorBtns.forEach((x) => x.classList.toggle('selected', x === b));
       };
     });
     document.getElementById('save-new-leisure').onclick = async () => {
@@ -1753,16 +2316,18 @@ async function renderModal() {
     }
 
     if (showForm) {
-      document.querySelectorAll('[data-pick-r-icon]').forEach((b) => {
+      const rIconBtns = document.querySelectorAll('[data-pick-r-icon]');
+      rIconBtns.forEach((b) => {
         b.onclick = () => {
           draftRemIcon = b.dataset.pickRIcon;
-          renderModal();
+          rIconBtns.forEach((x) => x.classList.toggle('selected', x === b));
         };
       });
-      document.querySelectorAll('[data-pick-r-color]').forEach((b) => {
+      const rColorBtns = document.querySelectorAll('[data-pick-r-color]');
+      rColorBtns.forEach((b) => {
         b.onclick = () => {
           draftRemColor = b.dataset.pickRColor;
-          renderModal();
+          rColorBtns.forEach((x) => x.classList.toggle('selected', x === b));
         };
       });
       document.getElementById('save-new-reminder').onclick = async () => {
@@ -1787,9 +2352,304 @@ async function renderModal() {
     };
   }
 
+  if (state.modal.type === 'edit-notif-rule') {
+    const rules = getNotifRules();
+    const existing = state.modal.ruleId ? rules.find((r) => r.id === state.modal.ruleId) : null;
+    const isNew = !existing;
+    const rule = existing || {
+      id: `custom:${Date.now()}`,
+      type: 'custom',
+      enabled: true,
+      title: '',
+      body: '',
+      scheduleMode: 'interval',
+      time: '08:00',
+      endTime: '22:00',
+      intervalMinutes: 60
+    };
+
+    const isCustom = rule.type === 'custom';
+    const isMeal = rule.type === 'meal';
+    const isReminders = rule.type === 'reminders';
+    const defaultFreqOptions = rule.type === 'water'
+      ? [
+          { label: 'A cada 1h', mins: 60 },
+          { label: 'A cada 1h30', mins: 90 },
+          { label: 'A cada 2h', mins: 120 },
+          { label: 'A cada 3h', mins: 180 }
+        ]
+      : rule.type === 'habits'
+        ? [
+            { label: 'A cada 2h', mins: 120 },
+            { label: 'A cada 3h', mins: 180 },
+            { label: 'A cada 4h', mins: 240 },
+            { label: 'A cada 6h', mins: 360 }
+          ]
+        : [];
+    const reminderModes = [
+      { key: '3d', label: '3d, 2d, 1d e no dia' },
+      { key: '1d', label: '1 dia antes e no dia' },
+      { key: '0d', label: 'Apenas no dia' }
+    ];
+    const curRemMode = rule.reminderRange || '3d';
+
+    container.innerHTML = `
+      <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal-sheet">
+          <div class="modal-header">
+            <h2 class="modal-title">${isNew ? 'Nova Notificação' : (isCustom ? 'Editar Notificação' : escapeHtml(rule.title))}</h2>
+            <button class="modal-close" id="modal-close">${ICONS.x}</button>
+          </div>
+
+          ${isCustom ? `
+            <div>
+              <label class="field-label">Nome / Título que aparece</label>
+              <input class="field-input" id="nr-title" value="${escapeHtml(rule.title)}" placeholder="Ex.: Beber água, Pausa, Remédio..." maxlength="60" />
+            </div>
+
+            <div>
+              <label class="field-label">Mensagem que aparece</label>
+              <input class="field-input" id="nr-body" value="${escapeHtml(rule.body)}" placeholder="Ex.: Hora de fazer uma pausa!" maxlength="140" />
+            </div>
+
+            <div>
+              <label class="field-label">Como repetir</label>
+              <div class="segmented" style="margin-bottom:8px">
+                <button type="button" class="seg-btn ${rule.scheduleMode === 'fixed' ? 'active' : ''}" id="nr-mode-fixed">Horário fixo</button>
+                <button type="button" class="seg-btn ${rule.scheduleMode === 'interval' ? 'active' : ''}" id="nr-mode-interval">Em quanto em quanto tempo</button>
+              </div>
+
+              <div id="nr-fixed-box" style="display:${rule.scheduleMode === 'fixed' ? 'block' : 'none'}">
+                <label class="field-label">Horário(s) (ex.: 08:00 ou 08:00, 14:00)</label>
+                <input class="field-input" id="nr-fixed-time" value="${escapeHtml(rule.time || '09:00')}" placeholder="09:00" />
+              </div>
+
+              <div id="nr-interval-box" style="display:${rule.scheduleMode === 'interval' ? 'flex' : 'none'};flex-direction:column;gap:8px">
+                <div style="display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:8px">
+                  <div style="min-width:0">
+                    <label class="field-label">A cada (min)</label>
+                    <input class="field-input" id="nr-interval-mins" type="number" min="5" max="720" value="${Number(rule.intervalMinutes) || 60}" style="width:100%;min-width:0" />
+                  </div>
+                  <div style="min-width:0">
+                    <label class="field-label">Início</label>
+                    <input class="field-input" id="nr-start-time" type="time" value="${escapeHtml(rule.time || '08:00')}" style="width:100%;min-width:0" />
+                  </div>
+                  <div style="min-width:0">
+                    <label class="field-label">Fim</label>
+                    <input class="field-input" id="nr-end-time" type="time" value="${escapeHtml(rule.endTime || '22:00')}" style="width:100%;min-width:0" />
+                  </div>
+                </div>
+                <p id="nr-preview-count" style="font-size:11.5px;color:var(--muted)"></p>
+              </div>
+            </div>
+          ` : `
+            <div style="padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border)">
+              <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:3px">Notificação padrão</div>
+              <div style="font-size:13px;font-weight:700;color:var(--text)">${escapeHtml(rule.title)}</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px">${escapeHtml(rule.body)}</div>
+            </div>
+
+            ${isMeal ? `
+              <div>
+                <label class="field-label">Horário da refeição</label>
+                <input class="field-input" id="nr-fixed-time" type="time" value="${escapeHtml(rule.time || '08:00')}" />
+              </div>
+            ` : isReminders ? `
+              <div>
+                <label class="field-label">Frequência de aviso</label>
+                <div style="display:flex;flex-direction:column;gap:6px" id="nr-default-choices">
+                  ${reminderModes.map((rm) => `
+                    <button type="button" class="cal-filter-clear nr-choice-btn" data-nr-rem-range="${rm.key}" style="padding:9px 12px;text-align:left;font-size:12px;${curRemMode === rm.key ? 'background:#2563eb;color:#fff' : ''}">
+                      ${rm.label}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : `
+              <div>
+                <label class="field-label">Frequência</label>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px" id="nr-default-choices">
+                  ${defaultFreqOptions.map((opt) => `
+                    <button type="button" class="cal-filter-clear nr-choice-btn" data-nr-choice-mins="${opt.mins}" style="padding:10px;font-size:12px;${Number(rule.intervalMinutes) === opt.mins ? 'background:#2563eb;color:#fff' : ''}">
+                      ${opt.label}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            `}
+          `}
+
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <div style="display:flex;gap:8px">
+              ${!isNew && isCustom ? '<button class="secondary-cta" id="nr-delete" style="color:#ef4444;border-color:rgba(239,68,68,0.35)">Excluir</button>' : ''}
+              <button class="primary-cta blue" id="nr-save">Salvar</button>
+            </div>
+            ${!isNew ? `
+              <button type="button" class="secondary-cta" id="nr-toggle-enabled" style="${rule.enabled ? 'color:#ef4444;border-color:rgba(239,68,68,0.35)' : 'color:#2563eb;border-color:rgba(37,99,235,0.4)'}">
+                ${rule.enabled ? 'Desativar' : 'Ativar'}
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('modal-backdrop').onclick = (e) => {
+      if (e.target.id === 'modal-backdrop') { state.modal = null; renderModal(); }
+    };
+    document.getElementById('modal-close').onclick = () => { state.modal = null; renderModal(); };
+
+    let curMode = rule.scheduleMode;
+    let selectedDefaultMins = Number(rule.intervalMinutes) || 90;
+    let selectedRemRange = curRemMode;
+
+    const updatePreview = () => {
+      const prevEl = document.getElementById('nr-preview-count');
+      if (!prevEl) return;
+      const mins = Math.max(5, Number(document.getElementById('nr-interval-mins')?.value) || 60);
+      const st = document.getElementById('nr-start-time')?.value || '08:00';
+      const en = document.getElementById('nr-end-time')?.value || '22:00';
+      const slots = getRuleSlotsForDay({ enabled: true, scheduleMode: 'interval', time: st, endTime: en, intervalMinutes: mins });
+      prevEl.textContent = `Vai aparecer ${slots.length}x por dia (${slots.slice(0, 4).join(', ')}${slots.length > 4 ? '...' : ''}).`;
+    };
+    if (isCustom) updatePreview();
+
+    const modeFixedBtn = document.getElementById('nr-mode-fixed');
+    const modeIntervalBtn = document.getElementById('nr-mode-interval');
+    if (modeFixedBtn && modeIntervalBtn) {
+      modeFixedBtn.onclick = () => {
+        curMode = 'fixed';
+        modeFixedBtn.classList.add('active');
+        modeIntervalBtn.classList.remove('active');
+        document.getElementById('nr-fixed-box').style.display = 'block';
+        document.getElementById('nr-interval-box').style.display = 'none';
+      };
+      modeIntervalBtn.onclick = () => {
+        curMode = 'interval';
+        modeIntervalBtn.classList.add('active');
+        modeFixedBtn.classList.remove('active');
+        document.getElementById('nr-fixed-box').style.display = 'none';
+        document.getElementById('nr-interval-box').style.display = 'flex';
+        updatePreview();
+      };
+      ['nr-interval-mins', 'nr-start-time', 'nr-end-time'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.oninput = updatePreview;
+      });
+    }
+
+    document.querySelectorAll('[data-nr-choice-mins]').forEach((cb) => {
+      cb.onclick = () => {
+        selectedDefaultMins = Number(cb.dataset.nrChoiceMins);
+        document.querySelectorAll('[data-nr-choice-mins]').forEach((x) => {
+          x.style.background = x === cb ? '#2563eb' : '';
+          x.style.color = x === cb ? '#fff' : '';
+        });
+      };
+    });
+
+    document.querySelectorAll('[data-nr-rem-range]').forEach((rb) => {
+      rb.onclick = () => {
+        selectedRemRange = rb.dataset.nrRemRange;
+        document.querySelectorAll('[data-nr-rem-range]').forEach((x) => {
+          x.style.background = x === rb ? '#2563eb' : '';
+          x.style.color = x === rb ? '#fff' : '';
+        });
+      };
+    });
+
+    const delBtn = document.getElementById('nr-delete');
+    if (delBtn) {
+      delBtn.onclick = () => {
+        const nextRules = getNotifRules().filter((r) => r.id !== rule.id);
+        saveNotifRules(nextRules);
+        state.modal = null;
+        render();
+      };
+    }
+
+    const toggleEnabledBtn = document.getElementById('nr-toggle-enabled');
+    if (toggleEnabledBtn) {
+      toggleEnabledBtn.onclick = () => {
+        const all = getNotifRules();
+        const idx = all.findIndex((r) => r.id === rule.id);
+        if (idx >= 0) {
+          all[idx] = { ...all[idx], enabled: !rule.enabled };
+          saveNotifRules(all);
+        }
+        state.modal = null;
+        void checkAndFireNotifications();
+        render();
+      };
+    }
+
+    document.getElementById('nr-save').onclick = () => {
+      const enabledVal = rule.enabled;
+      let updated;
+      if (isCustom) {
+        const titleVal = document.getElementById('nr-title').value.trim();
+        const bodyVal = document.getElementById('nr-body').value.trim();
+        if (!titleVal) return;
+        updated = {
+          ...rule,
+          enabled: enabledVal,
+          title: titleVal,
+          body: bodyVal || titleVal,
+          scheduleMode: curMode,
+          time: curMode === 'fixed'
+            ? (document.getElementById('nr-fixed-time')?.value.trim() || '09:00')
+            : (document.getElementById('nr-start-time')?.value || '08:00'),
+          endTime: document.getElementById('nr-end-time')?.value || '22:00',
+          intervalMinutes: Math.max(5, Number(document.getElementById('nr-interval-mins')?.value) || 60)
+        };
+      } else if (isMeal) {
+        updated = {
+          ...rule,
+          enabled: enabledVal,
+          time: document.getElementById('nr-fixed-time')?.value || rule.time
+        };
+      } else if (isReminders) {
+        updated = {
+          ...rule,
+          enabled: enabledVal,
+          reminderRange: selectedRemRange
+        };
+      } else {
+        updated = {
+          ...rule,
+          enabled: enabledVal,
+          intervalMinutes: selectedDefaultMins
+        };
+      }
+      const all = getNotifRules();
+      const idx = all.findIndex((r) => r.id === updated.id);
+      if (idx >= 0) all[idx] = updated;
+      else all.push(updated);
+      saveNotifRules(all);
+      state.modal = null;
+      void checkAndFireNotifications();
+      render();
+    };
+    return;
+  }
+
   if (state.modal.type === 'notifications') {
     const log = getNotifLog();
-    const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+    const nativeLN = getNativeLocalNotifications();
+    const perm = nativeLN
+      ? (state.nativeNotifPerm || 'default')
+      : ('Notification' in window ? Notification.permission : 'unsupported');
+    if (nativeLN && !state.nativeNotifPermChecked) {
+      state.nativeNotifPermChecked = true;
+      nativeLN.checkPermissions().then((res) => {
+        const mapped = res?.display === 'granted' ? 'granted' : res?.display === 'denied' ? 'denied' : 'default';
+        if (mapped !== state.nativeNotifPerm) {
+          state.nativeNotifPerm = mapped;
+          if (state.modal?.type === 'notifications') renderModal();
+        }
+        if (mapped === 'granted') void syncNativeScheduledNotifications();
+      }).catch(() => {});
+    }
     container.innerHTML = `
       <div class="modal-backdrop" id="modal-backdrop">
         <div class="modal-sheet">
@@ -1847,14 +2707,28 @@ async function renderModal() {
     const reqBtn = document.getElementById('btn-req-notif-perm');
     if (reqBtn) {
       reqBtn.onclick = async () => {
-        if ('Notification' in window) {
+        const ln = getNativeLocalNotifications();
+        if (ln) {
+          const res = await ln.requestPermissions();
+          state.nativeNotifPerm = res?.display === 'granted' ? 'granted' : res?.display === 'denied' ? 'denied' : 'default';
+          if (state.nativeNotifPerm === 'granted') {
+            await syncNativeScheduledNotifications();
+          }
+        } else if ('Notification' in window) {
           await Notification.requestPermission();
         }
         renderModal();
       };
     }
 
-    document.getElementById('btn-test-notif').onclick = () => {
+    document.getElementById('btn-test-notif').onclick = async () => {
+      const ln = getNativeLocalNotifications();
+      if (ln && state.nativeNotifPerm !== 'granted') {
+        const res = await ln.requestPermissions();
+        state.nativeNotifPerm = res?.display === 'granted' ? 'granted' : 'denied';
+      } else if (!ln && 'Notification' in window && Notification.permission === 'default') {
+        await Notification.requestPermission();
+      }
       pushNotification({
         id: `test-${Date.now()}`,
         title: 'Teste de Notificação',
@@ -1862,6 +2736,48 @@ async function renderModal() {
         force: true
       });
       renderModal();
+    };
+  }
+
+  if (state.modal.type === 'app-update') {
+    const { remoteVersion, notes } = state.modal;
+    container.innerHTML = `
+      <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal-sheet">
+          <div class="modal-header">
+            <h2 class="modal-title">Nova atualização (v${escapeHtml(remoteVersion)})</h2>
+            <button class="modal-close" id="modal-close">${ICONS.x}</button>
+          </div>
+          <p style="font-size:13px;color:var(--text);line-height:1.45">
+            Uma nova versão do <strong>PessoalAgender</strong> está disponível online. Deseja atualizar agora?
+          </p>
+          ${notes ? `<p style="font-size:12px;color:var(--muted);background:var(--surface-2);padding:10px 12px;border-radius:12px;border:1px solid var(--border)">${escapeHtml(notes)}</p>` : ''}
+          <div style="display:flex;gap:8px">
+            <button class="secondary-cta" id="btn-update-later">Depois</button>
+            <button class="primary-cta blue" id="btn-update-now">Atualizar agora</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.getElementById('modal-backdrop').onclick = (e) => {
+      if (e.target.id === 'modal-backdrop') { state.updateDismissed = true; state.modal = null; renderModal(); }
+    };
+    document.getElementById('modal-close').onclick = () => { state.updateDismissed = true; state.modal = null; renderModal(); };
+    document.getElementById('btn-update-later').onclick = () => { state.updateDismissed = true; state.modal = null; renderModal(); };
+    document.getElementById('btn-update-now').onclick = async () => {
+      const btn = document.getElementById('btn-update-now');
+      if (btn) { btn.disabled = true; btn.textContent = 'Atualizando...'; }
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg) await reg.update();
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } catch {}
+      window.location.reload();
     };
   }
 }
@@ -1934,7 +2850,140 @@ function showToast(title, body) {
   setTimeout(remove, 6000);
 }
 
+function getNativeLocalNotifications() {
+  try {
+    if (window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.LocalNotifications) {
+      return window.Capacitor.Plugins.LocalNotifications;
+    }
+  } catch {}
+  return null;
+}
+
+function stableNotifId(str) {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) - hash + str.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash) % 2147483000 || 1;
+}
+
+async function syncNativeScheduledNotifications() {
+  const ln = getNativeLocalNotifications();
+  if (!ln) return;
+  try {
+    const perm = await ln.checkPermissions();
+    state.nativeNotifPerm = perm?.display === 'granted' ? 'granted' : perm?.display === 'denied' ? 'denied' : 'default';
+    if (state.nativeNotifPerm !== 'granted') return;
+
+    const pending = await ln.getPending();
+    if (pending?.notifications?.length) {
+      await ln.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
+    }
+
+    const now = new Date();
+    const todayIso = toISODate(now);
+    const tomDate = new Date(now);
+    tomDate.setDate(tomDate.getDate() + 1);
+    const tomorrowIso = toISODate(tomDate);
+
+    const allDays = await getAllDays();
+    const todayData = allDays[todayIso] || normalizeDay(null, todayIso);
+    const todayStats = calcDayStats(todayData);
+    const toSchedule = [];
+
+    const addIfFuture = (key, title, body, atDate) => {
+      if (atDate.getTime() <= Date.now() + 5000) return;
+      toSchedule.push({
+        id: stableNotifId(key),
+        title,
+        body,
+        schedule: { at: atDate, allowWhileIdle: true },
+        smallIcon: 'ic_stat_pessoalagender',
+        iconColor: '#312E81'
+      });
+    };
+
+    const makeDateAt = (iso, hhmm) => {
+      const [y, m, d] = iso.split('-').map(Number);
+      const [hh, mm] = hhmm.split(':').map(Number);
+      return new Date(y, m - 1, d, hh, mm, 0, 0);
+    };
+
+    const rules = getNotifRules();
+    const remWater = Math.max(0, 2000 - todayStats.waterMl);
+    const missingToday = HABITS.filter((h) => !todayData.habits[h.key]).map((h) => h.label);
+
+    for (const rule of rules) {
+      if (!rule.enabled) continue;
+      if (rule.type === 'reminders') {
+        for (const [dateStr, day] of Object.entries(allDays)) {
+          if (dateStr < todayIso || !day.reminders || !day.reminders.length) continue;
+          day.reminders.forEach((rem, idx) => {
+            const t = rem.time || '09:00';
+            addIfFuture(`rem-${dateStr}-${idx}-0d`, 'Hoje: lembrete', `${rem.text}${rem.time ? ` às ${rem.time}` : ''}`, makeDateAt(dateStr, t));
+            const prevD = parseISODate(dateStr);
+            prevD.setDate(prevD.getDate() - 1);
+            const prevIso = toISODate(prevD);
+            if (prevIso >= todayIso) {
+              addIfFuture(`rem-${dateStr}-${idx}-1d`, 'Amanhã: lembrete', `${rem.text}${rem.time ? ` às ${rem.time}` : ''}`, makeDateAt(prevIso, '09:00'));
+            }
+          });
+        }
+        continue;
+      }
+
+      const slots = getRuleSlotsForDay(rule);
+      for (const slotTime of slots) {
+        if (rule.type === 'meal') {
+          if (!todayData.meals[rule.mealKey]) {
+            addIfFuture(`${rule.id}-${todayIso}-${slotTime}`, rule.title, rule.body, makeDateAt(todayIso, slotTime));
+          }
+          addIfFuture(`${rule.id}-${tomorrowIso}-${slotTime}`, rule.title, rule.body, makeDateAt(tomorrowIso, slotTime));
+        } else if (rule.type === 'water') {
+          if (remWater > 0) {
+            addIfFuture(`${rule.id}-${todayIso}-${slotTime}`, rule.title, rule.body.replace('{remaining}', String(remWater)), makeDateAt(todayIso, slotTime));
+          }
+          addIfFuture(`${rule.id}-${tomorrowIso}-${slotTime}`, rule.title, rule.body.replace('{remaining}', '2000'), makeDateAt(tomorrowIso, slotTime));
+        } else if (rule.type === 'habits') {
+          if (missingToday.length > 0) {
+            addIfFuture(`${rule.id}-${todayIso}-${slotTime}`, rule.title, rule.body.replace('{missing}', missingToday.join(', ')), makeDateAt(todayIso, slotTime));
+          }
+          addIfFuture(`${rule.id}-${tomorrowIso}-${slotTime}`, rule.title, rule.body.replace('{missing}', HABITS.map((h) => h.label).join(', ')), makeDateAt(tomorrowIso, slotTime));
+        } else {
+          addIfFuture(`${rule.id}-${todayIso}-${slotTime}`, rule.title, rule.body, makeDateAt(todayIso, slotTime));
+          addIfFuture(`${rule.id}-${tomorrowIso}-${slotTime}`, rule.title, rule.body, makeDateAt(tomorrowIso, slotTime));
+        }
+      }
+    }
+
+    if (toSchedule.length > 0) {
+      await ln.schedule({ notifications: toSchedule.slice(0, 60) });
+    }
+  } catch {
+    // Silencioso se não suportado
+  }
+}
+
 async function fireNativeNotification(id, title, body) {
+  const ln = getNativeLocalNotifications();
+  if (ln) {
+    try {
+      const perm = await ln.checkPermissions();
+      if (perm?.display === 'granted') {
+        await ln.schedule({
+          notifications: [{
+            id: stableNotifId(id),
+            title,
+            body,
+            schedule: { at: new Date(Date.now() + 500) },
+            smallIcon: 'ic_stat_pessoalagender',
+            iconColor: '#312E81'
+          }]
+        });
+        return;
+      }
+    } catch {}
+  }
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   try {
     if ('serviceWorker' in navigator) {
@@ -1943,12 +2992,14 @@ async function fireNativeNotification(id, title, body) {
         await reg.showNotification(title, {
           body,
           tag: id,
+          icon: './icon-192.png',
+          badge: './icon-192.png',
           renotify: false
         });
         return;
       }
     }
-    new Notification(title, { body, tag: id });
+    new Notification(title, { body, tag: id, icon: './icon-192.png' });
   } catch {
     // Fallback já ocorre via toast in-app
   }
@@ -1982,70 +3033,56 @@ async function checkAndFireNotifications() {
   const today = allDays[todayIso] || normalizeDay(null, todayIso);
   const todayStats = calcDayStats(today);
 
-  // 1) Lembretes marcados (3 dias antes, 2 dias antes, 1 dia antes e no próprio dia)
-  for (const [dateStr, day] of Object.entries(allDays)) {
-    if (!day.reminders || !day.reminders.length) continue;
-    const targetDate = parseISODate(dateStr);
-    const diffDays = Math.round((targetDate - todayDate) / 86400000);
-    if (diffDays < 0 || diffDays > 3) continue;
-
-    const prefix =
-      diffDays === 0 ? 'Hoje' :
-      diffDays === 1 ? 'Amanhã' :
-      `Em ${diffDays} dias`;
-
-    day.reminders.forEach((rem, idx) => {
-      pushNotification({
-        id: `rem-${dateStr}-${idx}-${diffDays}d`,
-        title: `${prefix}: lembrete`,
-        body: `${rem.text}${rem.time ? ` às ${rem.time}` : ''}`
-      });
-    });
-  }
-
-  // 2) Refeições diárias nos horários definidos (apenas se ainda não marcadas)
-  for (const meal of MEAL_SCHEDULE) {
-    const targetMin = hhmmToMin(meal.time);
-    if (nowMin >= targetMin && !today.meals[meal.key]) {
-      pushNotification({
-        id: `meal-${todayIso}-${meal.key}`,
-        title: `Hora: ${meal.key} (${meal.time})`,
-        body: `Você ainda não marcou ${meal.key} hoje.`
-      });
-    }
-  }
-
-  // 3) Água (3 manhã, 3 tarde, 2 noite) — informa apenas quanto falta para a meta
-  // Dispara apenas o slot mais recente atingido (sem spam de slots passados no mesmo momento)
+  const rules = getNotifRules();
   const remainingWater = Math.max(0, 2000 - todayStats.waterMl);
-  if (remainingWater > 0) {
-    const dueWaterSlots = WATER_SCHEDULE.filter((slot) => nowMin >= hhmmToMin(slot.time));
-    if (dueWaterSlots.length > 0) {
-      const latestSlot = dueWaterSlots[dueWaterSlots.length - 1];
-      const fired = getFiredNotifs();
-      for (const oldSlot of dueWaterSlots.slice(0, -1)) {
-        fired[`water-${todayIso}-${oldSlot.id}`] = fired[`water-${todayIso}-${oldSlot.id}`] || new Date().toISOString();
-      }
-      saveFiredNotifs(fired);
-      pushNotification({
-        id: `water-${todayIso}-${latestSlot.id}`,
-        title: `Água (${latestSlot.period} • ${latestSlot.time})`,
-        body: `Faltam ${remainingWater} ml para bater sua meta de água hoje.`
-      });
-    }
-  }
+  const missingHabits = HABITS.filter((h) => !today.habits[h.key]).map((h) => h.label);
 
-  // 4) Hábitos (1x por período: manhã, tarde e noite)
-  const currentPeriod = HABIT_PERIODS.find((p) => nowMin >= p.startMin && nowMin <= p.endMin);
-  if (currentPeriod) {
-    const missingHabits = HABITS.filter((h) => !today.habits[h.key]).map((h) => h.label);
-    if (missingHabits.length > 0) {
-      pushNotification({
-        id: `habit-${todayIso}-${currentPeriod.id}`,
-        title: `Hábitos (${currentPeriod.label})`,
-        body: `Você ainda não completou: ${missingHabits.join(', ')}.`
-      });
+  for (const rule of rules) {
+    if (!rule.enabled) continue;
+
+    if (rule.type === 'reminders') {
+      const maxDiff = rule.reminderRange === '0d' ? 0 : rule.reminderRange === '1d' ? 1 : 3;
+      for (const [dateStr, day] of Object.entries(allDays)) {
+        if (!day.reminders || !day.reminders.length) continue;
+        const targetDate = parseISODate(dateStr);
+        const diffDays = Math.round((targetDate - todayDate) / 86400000);
+        if (diffDays < 0 || diffDays > maxDiff) continue;
+        const prefix = diffDays === 0 ? 'Hoje' : diffDays === 1 ? 'Amanhã' : `Em ${diffDays} dias`;
+        day.reminders.forEach((rem, idx) => {
+          pushNotification({
+            id: `rem-${dateStr}-${idx}-${diffDays}d`,
+            title: `${prefix}: lembrete`,
+            body: `${rem.text}${rem.time ? ` às ${rem.time}` : ''}`
+          });
+        });
+      }
+      continue;
     }
+
+    const dueSlots = getRuleSlotsForDay(rule).filter((s) => nowMin >= hhmmToMin(s));
+    if (!dueSlots.length) continue;
+
+    const latestSlot = dueSlots[dueSlots.length - 1];
+    const fired = getFiredNotifs();
+    for (const oldSlot of dueSlots.slice(0, -1)) {
+      const oldId = `${rule.id}-${todayIso}-${oldSlot}`;
+      fired[oldId] = fired[oldId] || new Date().toISOString();
+    }
+    saveFiredNotifs(fired);
+
+    if (rule.type === 'meal' && today.meals[rule.mealKey]) continue;
+    if (rule.type === 'water' && remainingWater <= 0) continue;
+    if (rule.type === 'habits' && missingHabits.length === 0) continue;
+
+    const bodyText = rule.body
+      .replace('{remaining}', String(remainingWater))
+      .replace('{missing}', missingHabits.join(', '));
+
+    pushNotification({
+      id: `${rule.id}-${todayIso}-${latestSlot}`,
+      title: rule.title,
+      body: bodyText
+    });
   }
 }
 
@@ -2054,7 +3091,24 @@ document.getElementById('btn-sleep-toggle').onclick = () => {
 };
 
 // Request native system notification permission once on first user gesture
-if ('Notification' in window && Notification.permission === 'default') {
+const nativeLNOnBoot = getNativeLocalNotifications();
+if (nativeLNOnBoot) {
+  nativeLNOnBoot.checkPermissions().then((res) => {
+    state.nativeNotifPerm = res?.display === 'granted' ? 'granted' : res?.display === 'denied' ? 'denied' : 'default';
+    if (state.nativeNotifPerm === 'granted') {
+      void syncNativeScheduledNotifications();
+    } else if (state.nativeNotifPerm === 'default') {
+      const askNativeOnce = () => {
+        nativeLNOnBoot.requestPermissions().then((r) => {
+          state.nativeNotifPerm = r?.display === 'granted' ? 'granted' : 'denied';
+          if (state.nativeNotifPerm === 'granted') void syncNativeScheduledNotifications();
+        }).catch(() => {});
+        document.removeEventListener('click', askNativeOnce);
+      };
+      document.addEventListener('click', askNativeOnce, { once: true });
+    }
+  }).catch(() => {});
+} else if ('Notification' in window && Notification.permission === 'default') {
   const askOnce = () => {
     Notification.requestPermission().then(() => {
       void checkAndFireNotifications();
@@ -2075,13 +3129,53 @@ document.querySelectorAll('.nav-item').forEach((btn) => {
   };
 });
 
+let swRegRef = null;
+
+async function checkAppUpdate(manual = false) {
+  if (!navigator.onLine) {
+    if (manual) showToast('Sem conexão', 'Conecte-se à internet para verificar atualizações.');
+    return;
+  }
+  try {
+    if (swRegRef) {
+      void swRegRef.update();
+    }
+    const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) {
+      if (manual) showToast('Atualização', 'Não foi possível verificar agora.');
+      return;
+    }
+    const data = await res.json();
+    if (data?.version && String(data.version) !== APP_VERSION) {
+      if (!manual && state.updateDismissed) return;
+      state.modal = {
+        type: 'app-update',
+        remoteVersion: String(data.version),
+        notes: data.notes || ''
+      };
+      renderModal();
+    } else if (manual) {
+      showToast('Tudo atualizado', `Você já está na versão mais recente (v${APP_VERSION}).`);
+    }
+  } catch {
+    if (manual) showToast('Atualização', 'Não foi possível verificar agora.');
+  }
+}
+
+document.getElementById('btn-check-update').onclick = () => {
+  void checkAppUpdate(true);
+};
+
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').then((reg) => {
-    document.getElementById('btn-check-update').onclick = () => {
-      reg.update().then(() => alert('Verificação de atualização concluída!'));
-    };
-  });
+    swRegRef = reg;
+  }).catch(() => {});
 }
+
+window.addEventListener('online', () => {
+  updateNetworkStatus();
+  void checkAppUpdate(false);
+});
 
 window.addEventListener('focus', () => { void checkAndFireNotifications(); });
 document.addEventListener('visibilitychange', () => {
@@ -2102,11 +3196,16 @@ if (splashEl) {
 }
 
 (async () => {
+  applyTheme();
   updateNetworkStatus();
   await loadSettings();
   updateSleepHeaderBtn();
   updateNotifBadge();
   await render();
   void checkAndFireNotifications();
-  setInterval(() => { void checkAndFireNotifications(); }, 30000);
+  setTimeout(() => { void checkAppUpdate(false); }, 2500);
+  setInterval(() => {
+    if (state.themeMode === 'fluid' && !state.themeTestOverride) applyTheme();
+    void checkAndFireNotifications();
+  }, 30000);
 })();

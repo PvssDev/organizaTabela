@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">PessoalAgender</string>
+    <string name="title_activity_main">PessoalAgender</string>
+    <string name="package_name">com.organizatabela.pessoalagender</string>
+    <string name="custom_url_scheme">com.organizatabela.pessoalagender</string>
+</resources>

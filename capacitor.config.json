@@ -1,0 +1,18 @@
+{
+  "appId": "com.organizatabela.pessoalagender",
+  "appName": "PessoalAgender",
+  "webDir": "app",
+  "server": {
+    "url": "https://pvssdev.github.io/organizaTabela/",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_pessoalagender",
+      "iconColor": "#312E81"
+    }
+  }
+}

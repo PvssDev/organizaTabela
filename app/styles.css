@@ -25,8 +25,63 @@
   --warning-soft: #fffbeb;
   --danger: #ef4444;
 
+  --topbar-bg: rgba(244, 246, 251, 0.92);
   --radius: 22px;
   --radius-sm: 14px;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0b1120;
+  --surface: #131c31;
+  --surface-2: #1a2642;
+  --surface-3: #243356;
+  --border: rgba(148, 163, 184, 0.14);
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --muted-light: #64748b;
+  --dark: #0f172a;
+  --dark-2: #1e293b;
+  --topbar-bg: rgba(11, 17, 32, 0.86);
+}
+
+:root[data-theme="dia"] {
+  --bg: #f0f7ff;
+  --surface: #ffffff;
+  --surface-2: #f4f9ff;
+  --surface-3: #e1effe;
+  --border: rgba(56, 139, 253, 0.16);
+  --text: #0f172a;
+  --muted: #52657a;
+  --dark: #0f172a;
+  --dark-2: #1e293b;
+  --topbar-bg: rgba(240, 247, 255, 0.92);
+}
+
+:root[data-theme="tarde"] {
+  --bg: #fbf8f5;
+  --surface: #ffffff;
+  --surface-2: #faf6f2;
+  --surface-3: #f3ece4;
+  --border: rgba(234, 88, 12, 0.14);
+  --text: #1c1917;
+  --muted: #6b5e54;
+  --dark: #0f172a;
+  --dark-2: #1e293b;
+  --topbar-bg: rgba(251, 248, 245, 0.92);
+}
+
+:root[data-theme="noite"] {
+  --bg: #070b19;
+  --surface: #10172d;
+  --surface-2: #17213e;
+  --surface-3: #202d52;
+  --border: rgba(148, 163, 184, 0.14);
+  --text: #f8fafc;
+  --muted: #9aa9c9;
+  --muted-light: #64748b;
+  --dark: #0b1124;
+  --dark-2: #162142;
+  --topbar-bg: rgba(7, 11, 25, 0.86);
 }
 
 * {
@@ -43,6 +98,7 @@ body {
   min-height: 100vh;
   display: flex;
   justify-content: center;
+  transition: background-color 0.35s ease, color 0.25s ease;
 }
 
 button, input, textarea {
@@ -56,6 +112,8 @@ button, input, textarea {
   display: flex;
   flex-direction: column;
   padding-bottom: 88px;
+  position: relative;
+  z-index: 1;
 }
 
 /* Header */
@@ -66,9 +124,10 @@ button, input, textarea {
   padding: 20px 18px 12px;
   position: sticky;
   top: 0;
-  background: rgba(244, 246, 251, 0.92);
+  background: var(--topbar-bg, rgba(244, 246, 251, 0.92));
   backdrop-filter: blur(12px);
   z-index: 10;
+  transition: background-color 0.35s ease;
 }
 
 .eyebrow {
@@ -143,6 +202,11 @@ button, input, textarea {
   border-radius: 16px;
   padding: 8px 10px;
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+}
+
+.date-nav.locked {
+  justify-content: center;
+  padding: 10px 14px;
 }
 
 .date-nav-label {
@@ -278,7 +342,10 @@ button, input, textarea {
   padding: 4px 10px;
   border-radius: 999px;
   font-weight: 700;
-  white-space: nowrap;
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.3;
+  text-align: center;
 }
 
 .card-badge.blue {
@@ -577,6 +644,7 @@ button, input, textarea {
 
 .leisure-pill svg {
   color: var(--accent);
+  transition: all 0.16s ease;
 }
 
 .leisure-pill.active {
@@ -796,11 +864,6 @@ button, input, textarea {
 
 .week-day-pill.selected .wd-name {
   color: var(--dark);
-}
-
-.week-day-pill.selected .wd-circle-wrap .cal-day {
-  transform: scale(1.08);
-  box-shadow: 0 5px 12px rgba(15, 23, 42, 0.2);
 }
 
 .tl-multi-icons {
@@ -1032,6 +1095,7 @@ button, input, textarea {
 /* Solid GitHub-style blue intensity scale (no borders/contours) */
 .cal-day.lvl-0 {
   --cell-bg: #ebedf0;
+  --today-shadow: rgba(100, 116, 139, 0.60);
   background: var(--cell-bg);
   color: #334155;
   --wm-color: rgba(15, 23, 42, 0.50);
@@ -1039,6 +1103,7 @@ button, input, textarea {
 
 .cal-day.lvl-1 {
   --cell-bg: #c6e0ff;
+  --today-shadow: rgba(56, 152, 255, 0.72);
   background: var(--cell-bg);
   color: #0c4a6e;
   --wm-color: rgba(12, 74, 110, 0.58);
@@ -1046,6 +1111,7 @@ button, input, textarea {
 
 .cal-day.lvl-2 {
   --cell-bg: #6cb2ff;
+  --today-shadow: rgba(37, 132, 245, 0.75);
   background: var(--cell-bg);
   color: #0f172a;
   --wm-color: rgba(15, 23, 42, 0.55);
@@ -1053,6 +1119,7 @@ button, input, textarea {
 
 .cal-day.lvl-3 {
   --cell-bg: #2f81f7;
+  --today-shadow: rgba(31, 111, 235, 0.80);
   background: var(--cell-bg);
   color: #ffffff;
   --wm-color: rgba(255, 255, 255, 0.78);
@@ -1060,6 +1127,7 @@ button, input, textarea {
 
 .cal-day.lvl-4 {
   --cell-bg: #1f6feb;
+  --today-shadow: rgba(20, 82, 200, 0.85);
   background: var(--cell-bg);
   color: #ffffff;
   --wm-color: rgba(255, 255, 255, 0.85);
@@ -1067,10 +1135,16 @@ button, input, textarea {
 
 .cal-day.other-month {
   --cell-bg: #f4f6fb;
+  --today-shadow: rgba(148, 163, 184, 0.45);
   background: transparent;
   color: #cbd5e1;
   font-weight: 600;
   --wm-color: rgba(148, 163, 184, 0.55);
+}
+
+.cal-day.today {
+  transform: scale(1.06);
+  box-shadow: 0 4px 10px -1px var(--today-shadow, rgba(37, 99, 235, 0.65));
 }
 
 .cal-day.today .cal-day-num {
@@ -1079,10 +1153,192 @@ button, input, textarea {
   text-underline-offset: 3px;
 }
 
-.cal-day-wrap.selected .cal-day {
-  filter: brightness(0.96);
-  transform: scale(1.06);
-  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.18);
+/* Calendar filter carousel (Semanal & Mensal, icon-only, 3 visible + fade edges) */
+.cal-filter-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 10px 12px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cal-filter-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cal-filter-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.cal-filter-clear {
+  border: none;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.cal-filter-carousel {
+  flex: 0 0 156px;
+  width: 156px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 10px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  mask-image: linear-gradient(to right, transparent 0%, #000 12px, #000 calc(100% - 12px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 12px, #000 calc(100% - 12px), transparent 100%);
+}
+
+.cal-filter-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.cal-filter-icon-btn {
+  --accent: var(--dark);
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  scroll-snap-align: center;
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cal-filter-icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.cal-filter-icon-btn:active {
+  transform: scale(0.92);
+}
+
+/* Light / Dia / Tarde active style (solid fill like dia buttons) */
+.cal-filter-icon-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 5px 12px color-mix(in srgb, var(--accent) 32%, transparent);
+  transform: translateY(-1px) scale(1.04);
+}
+
+/* Dark / Noite active style (tinted + glowing icon) */
+:root[data-theme="dark"] .cal-filter-icon-btn.active,
+:root[data-theme="noite"] .cal-filter-icon-btn.active {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+:root[data-theme="dark"] .cal-filter-icon-btn.active svg,
+:root[data-theme="noite"] .cal-filter-icon-btn.active svg {
+  filter: brightness(1.18) drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 60%, transparent));
+}
+
+:root[data-theme="dark"] .cal-filter-icon-btn.active[style*="#0f172a"],
+:root[data-theme="noite"] .cal-filter-icon-btn.active[style*="#0f172a"] {
+  --accent: #f8fafc;
+  border-color: rgba(248, 250, 252, 0.75);
+  box-shadow: 0 0 12px rgba(248, 250, 252, 0.35);
+}
+
+/* Calendar dynamic color tinting when a filter is active */
+.has-cal-filter .cal-day {
+  transition: background-color 0.25s ease, color 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+}
+
+.has-cal-filter .cal-day-wrap:not(.filter-dim) .cal-day:not(.other-month),
+.has-cal-filter .week-day-pill:not(.filter-dim) .cal-day {
+  background: var(--cal-accent);
+  color: #ffffff;
+  --today-shadow: color-mix(in srgb, var(--cal-accent) 75%, transparent);
+}
+
+.has-cal-filter .cal-day-wrap:not(.filter-dim) .cal-day.lvl-1,
+.has-cal-filter .week-day-pill:not(.filter-dim) .cal-day.lvl-1 {
+  background: color-mix(in srgb, var(--cal-accent) 72%, var(--surface));
+}
+
+.has-cal-filter .cal-day-wrap:not(.filter-dim) .cal-day.lvl-2,
+.has-cal-filter .week-day-pill:not(.filter-dim) .cal-day.lvl-2 {
+  background: color-mix(in srgb, var(--cal-accent) 86%, var(--surface));
+}
+
+/* Dark/Noite + Black filter (#0f172a): invert days to bright light with dark text */
+:root[data-theme="dark"] .has-cal-filter.is-black-filter .cal-day-wrap:not(.filter-dim) .cal-day:not(.other-month),
+:root[data-theme="noite"] .has-cal-filter.is-black-filter .cal-day-wrap:not(.filter-dim) .cal-day:not(.other-month),
+:root[data-theme="dark"] .has-cal-filter.is-black-filter .week-day-pill:not(.filter-dim) .cal-day,
+:root[data-theme="noite"] .has-cal-filter.is-black-filter .week-day-pill:not(.filter-dim) .cal-day {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+  --today-shadow: rgba(248, 250, 252, 0.72);
+  box-shadow: 0 3px 10px rgba(248, 250, 252, 0.28);
+}
+
+/* Smooth filter selection pop animation */
+@keyframes calFilterPop {
+  0% { opacity: 0.45; transform: scale(0.92); }
+  60% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.cal-filter-anim .cal-day-wrap:not(.filter-dim) .cal-day,
+.cal-filter-anim .week-day-pill:not(.filter-dim) .cal-day {
+  animation: calFilterPop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cal-filter-anim .timeline-row {
+  animation: calFilterPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cal-day-filter-icon {
+  display: grid;
+  place-items: center;
+}
+
+.cal-day-filter-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.week-day-pill .cal-day-filter-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.cal-day-wrap.filter-dim,
+.week-day-pill.filter-dim {
+  opacity: 0.24;
+  filter: grayscale(0.75);
 }
 
 .cal-day-wrap.drop-hover .cal-day,
@@ -1310,8 +1566,8 @@ button, input, textarea {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
-  background: #f1f5f9;
-  color: #64748b;
+  background: #e2e8f0;
+  color: #475569;
 }
 
 .summary-pill.on {
@@ -1531,7 +1787,7 @@ button, input, textarea {
   background: var(--dark);
   border-top: 1px solid var(--dark-2);
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   z-index: 20;
 }
 
@@ -1756,6 +2012,8 @@ button, input, textarea {
 
 /* Notification Center list */
 .notif-row {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 10px 12px;
   border-radius: 13px;
   background: var(--surface-2);
@@ -1796,11 +2054,14 @@ button, input, textarea {
 
 .notif-schedule-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 
 .notif-sched-chip {
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
   padding: 7px 9px;
   border-radius: 10px;
   background: var(--surface-2);
@@ -1810,12 +2071,34 @@ button, input, textarea {
   color: var(--text);
   display: flex;
   justify-content: space-between;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+}
+
+.notif-sched-chip.interactive {
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.15s ease;
+}
+
+.notif-sched-chip.interactive:active {
+  transform: scale(0.97);
+}
+
+.notif-sched-chip.disabled {
+  opacity: 0.48;
+}
+
+.notif-sched-chip span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .notif-sched-chip span:last-child {
   color: #1f6feb;
   font-weight: 800;
+  flex-shrink: 0;
 }
 
 /* Perfect Day (100% score) — solid blue with subtle passing shimmer only */
@@ -2341,4 +2624,523 @@ button, input, textarea {
 .upcoming-toggle-btn:active {
   transform: scale(0.98);
   background: var(--surface-3);
+}
+
+/* =========================================================
+ * Configuração View & Theme Mode / Teste Tema UI
+ * ========================================================= */
+.config-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.config-mode-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 8px;
+  border-radius: 16px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.config-mode-btn.active {
+  background: var(--dark);
+  border-color: var(--dark);
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.2);
+}
+
+.config-test-box {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
+.config-test-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.config-test-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 10px 6px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.config-test-btn:active {
+  transform: scale(0.96);
+}
+
+.config-test-btn.active {
+  border-color: #2563eb;
+  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.25);
+}
+
+.config-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 2px solid rgba(15, 23, 42, 0.15);
+}
+
+.config-swatch.dia {
+  background: linear-gradient(135deg, #e0f2fe 0%, #38bdf8 100%);
+}
+
+.config-swatch.tarde {
+  background: linear-gradient(135deg, #ffedd5 0%, #f97316 100%);
+}
+
+.config-swatch.noite {
+  background: linear-gradient(135deg, #1e293b 0%, #070b19 100%);
+}
+
+/* =========================================================
+ * High-contrast Component Overrides for Dark & Noite Themes
+ * ========================================================= */
+:root[data-theme="dark"] .water-card,
+:root[data-theme="noite"] .water-card {
+  border-color: rgba(56, 189, 248, 0.18);
+  background: linear-gradient(180deg, var(--surface) 0%, #0f213b 100%);
+}
+
+:root[data-theme="dark"] .water-progress-track,
+:root[data-theme="noite"] .water-progress-track {
+  background: rgba(56, 189, 248, 0.16);
+}
+
+:root[data-theme="dark"] .sleep-card,
+:root[data-theme="noite"] .sleep-card {
+  border-color: rgba(129, 140, 248, 0.18);
+  background: linear-gradient(180deg, var(--surface) 0%, #151936 100%);
+}
+
+:root[data-theme="dark"] .sleep-hours,
+:root[data-theme="noite"] .sleep-hours {
+  color: #e0e7ff;
+}
+
+:root[data-theme="dark"] .sleep-title svg,
+:root[data-theme="noite"] .sleep-title svg {
+  color: #818cf8;
+}
+
+:root[data-theme="dark"] .sleep-goal,
+:root[data-theme="noite"] .sleep-goal {
+  color: #a5b4fc;
+}
+
+:root[data-theme="dark"] .sleep-progress-track,
+:root[data-theme="noite"] .sleep-progress-track {
+  background: rgba(129, 140, 248, 0.18);
+}
+
+:root[data-theme="dark"] .sleep-session-row,
+:root[data-theme="noite"] .sleep-session-row {
+  background: var(--surface-2);
+  border-color: rgba(129, 140, 248, 0.20);
+  color: #e2e8f0;
+}
+
+:root[data-theme="dark"] .cal-day.lvl-0,
+:root[data-theme="noite"] .cal-day.lvl-0 {
+  --cell-bg: #1e293b;
+  --today-shadow: rgba(148, 163, 184, 0.55);
+  color: #cbd5e1;
+  --wm-color: rgba(226, 232, 240, 0.45);
+}
+
+:root[data-theme="dark"] .cal-day.other-month,
+:root[data-theme="noite"] .cal-day.other-month {
+  background: transparent !important;
+  color: #64748b !important;
+  opacity: 0.22 !important;
+  font-weight: 500;
+  box-shadow: none !important;
+  transform: none !important;
+  --wm-color: rgba(100, 116, 139, 0.25);
+}
+
+:root[data-theme="dark"] .week-day-pill.empty-day .wd-name,
+:root[data-theme="noite"] .week-day-pill.empty-day .wd-name {
+  color: #475569;
+}
+
+:root[data-theme="dark"] .week-day-pill.selected,
+:root[data-theme="noite"] .week-day-pill.selected {
+  background: var(--surface-2);
+}
+
+:root[data-theme="dark"] .week-day-pill.selected .wd-name,
+:root[data-theme="noite"] .week-day-pill.selected .wd-name {
+  color: #f8fafc;
+}
+
+:root[data-theme="dark"] .pill-toggle,
+:root[data-theme="noite"] .pill-toggle,
+:root[data-theme="dark"] .leisure-pill,
+:root[data-theme="noite"] .leisure-pill,
+:root[data-theme="dark"] .water-tile,
+:root[data-theme="noite"] .water-tile,
+:root[data-theme="dark"] .tl-card,
+:root[data-theme="noite"] .tl-card,
+:root[data-theme="dark"] .upcoming-pill,
+:root[data-theme="noite"] .upcoming-pill {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .card-badge,
+:root[data-theme="noite"] .card-badge {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .card-badge.done,
+:root[data-theme="noite"] .card-badge.done {
+  background: #064e3b;
+  color: #6ee7b7;
+}
+
+:root[data-theme="dark"] .card-badge.blue,
+:root[data-theme="noite"] .card-badge.blue {
+  background: #0c4a6e;
+  color: #7dd3fc;
+}
+
+:root[data-theme="dark"] input,
+:root[data-theme="noite"] input,
+:root[data-theme="dark"] textarea,
+:root[data-theme="noite"] textarea,
+:root[data-theme="dark"] select,
+:root[data-theme="noite"] select {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+:root[data-theme="dark"] .modal-sheet,
+:root[data-theme="noite"] .modal-sheet {
+  background: var(--surface);
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .upcoming-toggle-btn,
+:root[data-theme="noite"] .upcoming-toggle-btn {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .cal-filter-chip.active,
+:root[data-theme="noite"] .cal-filter-chip.active,
+:root[data-theme="dark"] .config-mode-btn.active,
+:root[data-theme="noite"] .config-mode-btn.active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+/* Water tray in dark/noite */
+:root[data-theme="dark"] .water-tray,
+:root[data-theme="noite"] .water-tray {
+  background: var(--surface-2);
+  border-color: #1e4068;
+}
+
+:root[data-theme="dark"] .water-tray-empty,
+:root[data-theme="noite"] .water-tray-empty {
+  color: var(--muted);
+}
+
+:root[data-theme="dark"] .water-item-btn.bottle-item,
+:root[data-theme="noite"] .water-item-btn.bottle-item {
+  background: #0c4a6e;
+  color: #7dd3fc;
+}
+
+:root[data-theme="dark"] .water-item-btn.cup-item,
+:root[data-theme="noite"] .water-item-btn.cup-item {
+  background: #1e3a8a;
+  color: #93c5fd;
+}
+
+/* Pill-toggle & Leisure-pill behavior ONLY in Dark & Noite */
+:root[data-theme="dark"] .pill-toggle,
+:root[data-theme="noite"] .pill-toggle {
+  color: var(--muted);
+}
+
+:root[data-theme="dark"] .pill-toggle .pill-icon,
+:root[data-theme="noite"] .pill-toggle .pill-icon {
+  background: var(--surface-3);
+  color: var(--muted);
+}
+
+:root[data-theme="dark"] .pill-toggle.active,
+:root[data-theme="noite"] .pill-toggle.active {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border-color: var(--accent);
+  color: var(--text);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+:root[data-theme="dark"] .pill-toggle.active .pill-icon,
+:root[data-theme="noite"] .pill-toggle.active .pill-icon {
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+  color: var(--accent);
+  filter: brightness(1.18) drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 65%, transparent));
+}
+
+/* Leisure icons white when unselected in dark/noite, lit up in own color when active */
+:root[data-theme="dark"] .leisure-pill,
+:root[data-theme="noite"] .leisure-pill {
+  color: var(--muted);
+}
+
+:root[data-theme="dark"] .leisure-pill svg,
+:root[data-theme="noite"] .leisure-pill svg {
+  color: #f8fafc;
+}
+
+:root[data-theme="dark"] .leisure-pill.active,
+:root[data-theme="noite"] .leisure-pill.active {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border-color: var(--accent);
+  color: var(--text);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+:root[data-theme="dark"] .leisure-pill.active svg,
+:root[data-theme="noite"] .leisure-pill.active svg {
+  color: var(--accent);
+  filter: brightness(1.18) drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 65%, transparent));
+}
+
+:root[data-theme="dark"] .leisure-pill.active[style*="#0f172a"],
+:root[data-theme="noite"] .leisure-pill.active[style*="#0f172a"],
+:root[data-theme="dark"] .drag-icon-btn[style*="#0f172a"],
+:root[data-theme="noite"] .drag-icon-btn[style*="#0f172a"],
+:root[data-theme="dark"] .summary-pill.on[style*="#0f172a"],
+:root[data-theme="noite"] .summary-pill.on[style*="#0f172a"] {
+  --accent: #f8fafc;
+  --pill-color: #334155;
+  border-color: rgba(248, 250, 252, 0.75);
+  box-shadow: 0 0 12px rgba(248, 250, 252, 0.35);
+}
+
+/* Modal day-detail unselected chips -> dark gray instead of white */
+:root[data-theme="dark"] .summary-pill,
+:root[data-theme="noite"] .summary-pill {
+  background: var(--surface-3);
+  color: var(--muted);
+}
+
+/* Notifications & recent alerts in dark/noite */
+:root[data-theme="dark"] .notif-row,
+:root[data-theme="noite"] .notif-row,
+:root[data-theme="dark"] .notif-sched-chip,
+:root[data-theme="noite"] .notif-sched-chip,
+:root[data-theme="dark"] .reminder-item,
+:root[data-theme="noite"] .reminder-item {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--border);
+  color: #cbd5e1;
+}
+
+:root[data-theme="dark"] .notif-row.unread,
+:root[data-theme="noite"] .notif-row.unread {
+  background: rgba(56, 189, 248, 0.07);
+  border-color: rgba(56, 189, 248, 0.22);
+}
+
+:root[data-theme="dark"] .notif-row-title,
+:root[data-theme="noite"] .notif-row-title {
+  color: #e2e8f0;
+  font-weight: 600;
+}
+
+:root[data-theme="dark"] .notif-row-body,
+:root[data-theme="noite"] .notif-row-body,
+:root[data-theme="dark"] .notif-row-time,
+:root[data-theme="noite"] .notif-row-time {
+  color: var(--muted);
+}
+
+:root[data-theme="dark"] .notif-sched-chip span:last-child,
+:root[data-theme="noite"] .notif-sched-chip span:last-child {
+  color: #60a5fa;
+}
+
+/* All remaining dark fonts / icons / buttons in dark & noite */
+:root[data-theme="dark"] .segmented,
+:root[data-theme="noite"] .segmented {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+:root[data-theme="dark"] .seg-btn,
+:root[data-theme="noite"] .seg-btn {
+  color: var(--muted);
+}
+
+:root[data-theme="dark"] .seg-btn.active,
+:root[data-theme="noite"] .seg-btn.active {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .month-nav-btn,
+:root[data-theme="noite"] .month-nav-btn,
+:root[data-theme="dark"] .week-nav-btns button,
+:root[data-theme="noite"] .week-nav-btns button,
+:root[data-theme="dark"] .modal-close,
+:root[data-theme="noite"] .modal-close,
+:root[data-theme="dark"] .date-nav button,
+:root[data-theme="noite"] .date-nav button,
+:root[data-theme="dark"] .secondary-cta,
+:root[data-theme="noite"] .secondary-cta {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .leisure-add-btn,
+:root[data-theme="noite"] .leisure-add-btn {
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+:root[data-theme="dark"] .leisure-add-btn:hover,
+:root[data-theme="noite"] .leisure-add-btn:hover {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .card-title,
+:root[data-theme="noite"] .card-title,
+:root[data-theme="dark"] .modal-title,
+:root[data-theme="noite"] .modal-title,
+:root[data-theme="dark"] .area-card-title,
+:root[data-theme="noite"] .area-card-title,
+:root[data-theme="dark"] .month-title-text,
+:root[data-theme="noite"] .month-title-text,
+:root[data-theme="dark"] .week-month-pill,
+:root[data-theme="noite"] .week-month-pill,
+:root[data-theme="dark"] .tl-title,
+:root[data-theme="noite"] .tl-title,
+:root[data-theme="dark"] .upcoming-title,
+:root[data-theme="noite"] .upcoming-title,
+:root[data-theme="dark"] .reminder-text,
+:root[data-theme="noite"] .reminder-text,
+:root[data-theme="dark"] .water-tile-title,
+:root[data-theme="noite"] .water-tile-title {
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .field-label,
+:root[data-theme="noite"] .field-label,
+:root[data-theme="dark"] .water-tile-meta,
+:root[data-theme="noite"] .water-tile-meta {
+  color: var(--muted);
+}
+
+/* Dia & Tarde subtle card accents */
+:root[data-theme="dia"] .water-card {
+  border-color: #93c5fd;
+  background: linear-gradient(180deg, #ffffff 0%, #eff6ff 100%);
+}
+
+:root[data-theme="tarde"] .water-card {
+  border-color: rgba(249, 115, 22, 0.22);
+  background: linear-gradient(180deg, #ffffff 0%, #fffaf5 100%);
+}
+
+:root[data-theme="tarde"] .sleep-card {
+  border-color: rgba(245, 158, 11, 0.22);
+  background: linear-gradient(180deg, #ffffff 0%, #fffdf7 100%);
+}
+
+/* =========================================================
+ * White Icons Override for All Dark / Noite Surfaces
+ * ========================================================= */
+:root[data-theme="dark"] .card-title:not(.water-title):not(.sleep-title) svg,
+:root[data-theme="noite"] .card-title:not(.water-title):not(.sleep-title) svg,
+:root[data-theme="dark"] .area-check-btn svg,
+:root[data-theme="noite"] .area-check-btn svg,
+:root[data-theme="dark"] .area-add-btn svg,
+:root[data-theme="noite"] .area-add-btn svg,
+:root[data-theme="dark"] .tl-icon-chip,
+:root[data-theme="noite"] .tl-icon-chip {
+  color: #f8fafc;
+}
+
+:root[data-theme="dark"] .upcoming-date strong,
+:root[data-theme="noite"] .upcoming-date strong {
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .upcoming-pill-icon,
+:root[data-theme="noite"] .upcoming-pill-icon {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--up-color, #f8fafc);
+}
+
+:root[data-theme="dark"] [style*="#0f172a"],
+:root[data-theme="noite"] [style*="#0f172a"] {
+  --accent: #f8fafc !important;
+  --node-color: #f8fafc !important;
+  --up-color: #f8fafc !important;
+  --pill-color: #334155 !important;
+}
+
+:root[data-theme="dark"] .cal-filter-icon-btn[style*="#0f172a"],
+:root[data-theme="noite"] .cal-filter-icon-btn[style*="#0f172a"],
+:root[data-theme="dark"] .leisure-pill[style*="#0f172a"],
+:root[data-theme="noite"] .leisure-pill[style*="#0f172a"] {
+  color: #f8fafc;
+}
+
+:root[data-theme="dark"] .cal-filter-icon-btn:not(.active),
+:root[data-theme="noite"] .cal-filter-icon-btn:not(.active) {
+  color: #cbd5e1;
+}
+
+/* =========================================================
+ * Calm, Random Floating Starlight Canvas for Dark & Noite Themes
+ * ========================================================= */
+#starlight-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  display: none;
+}
+
+:root[data-theme="dark"] #starlight-canvas,
+:root[data-theme="noite"] #starlight-canvas {
+  display: block;
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'organiza-app-v58';
+const CACHE_NAME = 'organiza-app-v59';
 const ASSETS = [
   './',
   './index.html',

@@ -113,7 +113,7 @@ const COLOR_CHOICES = ['#ec4899', '#2563eb', '#10b981', '#f97316', '#8b5cf6', '#
 
 const AREAS = ['Acadêmico', 'Profissional', 'Pessoal', 'Financeiro'];
 
-const APP_VERSION = '58';
+const APP_VERSION = '59';
 const THEME_MODE_KEY = 'organiza_theme_mode_v1';
 const NOTIF_RULES_KEY = 'organiza_notif_rules_v1';
 
@@ -1871,31 +1871,8 @@ async function renderConfigView() {
       </div>
 
       <p style="font-size:11.5px;color:var(--muted);margin-top:8px">
-        O modo <strong>Fluido</strong> muda as cores automaticamente conforme o horário (Dia, Tarde e Noite).
+        O modo <strong>Fluido</strong> muda as cores automaticamente conforme o horário (Dia 05h–15h, Tarde 15h–19h, Noite 19h–05h).
       </p>
-
-      <div class="config-test-box">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-          <span class="field-label" style="margin:0">Teste Tema</span>
-          ${state.themeTestOverride
-            ? '<button class="card-badge" id="btn-clear-theme-test" style="border:none;cursor:pointer">Sair do teste</button>'
-            : '<span style="font-size:11px;color:var(--muted)">Pré-visualize cada horário</span>'}
-        </div>
-        <div class="config-test-grid">
-          <button class="config-test-btn ${effective === 'dia' ? 'active' : ''}" data-test-theme="dia">
-            <span class="config-swatch dia"></span>
-            <span>Tema Dia</span>
-          </button>
-          <button class="config-test-btn ${effective === 'tarde' ? 'active' : ''}" data-test-theme="tarde">
-            <span class="config-swatch tarde"></span>
-            <span>Tema Tarde</span>
-          </button>
-          <button class="config-test-btn ${effective === 'noite' ? 'active' : ''}" data-test-theme="noite">
-            <span class="config-swatch noite"></span>
-            <span>Tema Noite</span>
-          </button>
-        </div>
-      </div>
     </section>
 
     <section class="card">
@@ -1955,25 +1932,6 @@ function bindConfigEvents() {
       render();
     };
   });
-
-  document.querySelectorAll('[data-test-theme]').forEach((btn) => {
-    btn.onclick = () => {
-      haptic(8);
-      state.themeTestOverride = btn.dataset.testTheme;
-      applyTheme();
-      render();
-    };
-  });
-
-  const clearTestBtn = document.getElementById('btn-clear-theme-test');
-  if (clearTestBtn) {
-    clearTestBtn.onclick = () => {
-      haptic(8);
-      state.themeTestOverride = null;
-      applyTheme();
-      render();
-    };
-  }
 
   const reqBtn = document.getElementById('cfg-req-notif-perm');
   if (reqBtn) {

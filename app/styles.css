@@ -31,6 +31,7 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0b1120;
   --surface: #131c31;
   --surface-2: #1a2642;
@@ -71,6 +72,7 @@
 }
 
 :root[data-theme="noite"] {
+  color-scheme: dark;
   --bg: #070b19;
   --surface: #10172d;
   --surface-2: #17213e;
@@ -124,7 +126,7 @@ button, input, textarea {
   padding: 20px 18px 12px;
   position: sticky;
   top: 0;
-  background: var(--topbar-bg, rgba(244, 246, 251, 0.92));
+  background-color: var(--topbar-bg, rgba(244, 246, 251, 0.92));
   backdrop-filter: blur(12px);
   z-index: 10;
   transition: background-color 0.35s ease;
@@ -813,8 +815,8 @@ button, input, textarea {
 
 .week-strip {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
 }
 
 /* Weekly day pill with exact same circular heatmap + leisure icons as Monthly */
@@ -824,7 +826,8 @@ button, input, textarea {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 6px 2px 8px;
+  min-width: 0;
+  padding: 6px 0 8px;
   border-radius: 16px;
   border: none;
   background: transparent;
@@ -835,16 +838,16 @@ button, input, textarea {
 
 .week-day-pill .wd-circle-wrap {
   position: relative;
-  width: 38px;
-  height: 38px;
+  width: min(36px, 100%);
+  aspect-ratio: 1;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .week-day-pill .wd-circle-wrap .cal-day {
-  width: 38px;
-  height: 38px;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 
@@ -1278,19 +1281,22 @@ button, input, textarea {
 
 .has-cal-filter .cal-day-wrap:not(.filter-dim) .cal-day:not(.other-month),
 .has-cal-filter .week-day-pill:not(.filter-dim) .cal-day {
-  background: var(--cal-accent);
+  background: color-mix(in srgb, var(--cal-accent) calc(22% + 78% * var(--filter-pct, 1)), var(--surface));
   color: #ffffff;
   --today-shadow: color-mix(in srgb, var(--cal-accent) 75%, transparent);
 }
 
-.has-cal-filter .cal-day-wrap:not(.filter-dim) .cal-day.lvl-1,
-.has-cal-filter .week-day-pill:not(.filter-dim) .cal-day.lvl-1 {
-  background: color-mix(in srgb, var(--cal-accent) 72%, var(--surface));
+.has-cal-filter .cal-day-wrap:not(.filter-dim) .cal-day.partial-filter:not(.other-month),
+.has-cal-filter .week-day-pill:not(.filter-dim) .cal-day.partial-filter {
+  color: var(--text);
+  opacity: calc(0.55 + 0.45 * var(--filter-pct, 1));
 }
 
-.has-cal-filter .cal-day-wrap:not(.filter-dim) .cal-day.lvl-2,
-.has-cal-filter .week-day-pill:not(.filter-dim) .cal-day.lvl-2 {
-  background: color-mix(in srgb, var(--cal-accent) 86%, var(--surface));
+:root[data-theme="dark"] .has-cal-filter .cal-day-wrap:not(.filter-dim) .cal-day.partial-filter:not(.other-month),
+:root[data-theme="noite"] .has-cal-filter .cal-day-wrap:not(.filter-dim) .cal-day.partial-filter:not(.other-month),
+:root[data-theme="dark"] .has-cal-filter .week-day-pill:not(.filter-dim) .cal-day.partial-filter,
+:root[data-theme="noite"] .has-cal-filter .week-day-pill:not(.filter-dim) .cal-day.partial-filter {
+  color: #f8fafc;
 }
 
 /* Dark/Noite + Black filter (#0f172a): invert days to bright light with dark text */
@@ -2414,9 +2420,10 @@ button, input, textarea {
 
 .upcoming-row {
   display: grid;
-  grid-template-columns: 42px 14px 1fr;
+  grid-template-columns: 42px 14px minmax(0, 1fr);
   gap: 8px;
   align-items: stretch;
+  min-width: 0;
 }
 
 .upcoming-date {
@@ -2504,6 +2511,10 @@ button, input, textarea {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   text-align: left;
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
@@ -2519,6 +2530,7 @@ button, input, textarea {
   display: flex;
   align-items: center;
   gap: 9px;
+  flex: 1;
   min-width: 0;
 }
 
@@ -2649,7 +2661,14 @@ button, input, textarea {
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.24s ease, border-color 0.24s ease, color 0.2s ease, box-shadow 0.24s ease;
+}
+
+.config-mode-btn:active:not(:disabled),
+.config-fluid-btn:active,
+.sleep-week-day:active,
+.seg-btn:active {
+  transform: scale(0.95);
 }
 
 .config-mode-btn.active {
@@ -2657,6 +2676,64 @@ button, input, textarea {
   border-color: var(--dark);
   color: #ffffff;
   box-shadow: 0 4px 10px rgba(15, 23, 42, 0.2);
+  animation: btnSelectPop 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes btnSelectPop {
+  0% { transform: scale(0.95); }
+  55% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+.config-mode-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.config-fluid-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  border: 1px dashed rgba(99, 102, 241, 0.45);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.18s ease;
+}
+
+.config-fluid-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.config-fluid-btn.active {
+  background: linear-gradient(135deg, #4f46e5 0%, #0ea5e9 100%);
+  border-style: solid;
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.28);
+}
+
+@media (max-width: 420px) {
+  .config-fluid-btn .fluid-state {
+    display: none;
+  }
+}
+
+@media (max-width: 350px) {
+  .config-fluid-btn .fluid-label {
+    display: none;
+  }
+  .config-fluid-btn {
+    padding: 7px 9px;
+  }
 }
 
 .config-test-box {
@@ -2839,6 +2916,16 @@ button, input, textarea {
   background: var(--surface-2);
   color: var(--text);
   border-color: var(--border);
+  color-scheme: dark;
+}
+
+:root[data-theme="dark"] input[type="time"]::-webkit-calendar-picker-indicator,
+:root[data-theme="noite"] input[type="time"]::-webkit-calendar-picker-indicator,
+:root[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator,
+:root[data-theme="noite"] input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.95) brightness(1.15);
+  opacity: 0.92;
+  cursor: pointer;
 }
 
 :root[data-theme="dark"] .modal-sheet,
@@ -3083,6 +3170,27 @@ button, input, textarea {
 }
 
 /* =========================================================
+ * Directional Navigation Animations (Diário / Semanal / Mensal)
+ * ========================================================= */
+@keyframes navSlideNext {
+  from { opacity: 0.35; transform: translateX(18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes navSlidePrev {
+  from { opacity: 0.35; transform: translateX(-18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.nav-slide-next {
+  animation: navSlideNext 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-slide-prev {
+  animation: navSlidePrev 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* =========================================================
  * White Icons Override for All Dark / Noite Surfaces
  * ========================================================= */
 :root[data-theme="dark"] .card-title:not(.water-title):not(.sleep-title) svg,
@@ -3097,7 +3205,9 @@ button, input, textarea {
 }
 
 :root[data-theme="dark"] .upcoming-date strong,
-:root[data-theme="noite"] .upcoming-date strong {
+:root[data-theme="noite"] .upcoming-date strong,
+:root[data-theme="dark"] .upcoming-hoje-heading,
+:root[data-theme="noite"] .upcoming-hoje-heading {
   color: var(--text);
 }
 
@@ -3143,4 +3253,116 @@ button, input, textarea {
 :root[data-theme="dark"] #starlight-canvas,
 :root[data-theme="noite"] #starlight-canvas {
   display: block;
+}
+
+/* =========================================================
+ * Dark / Noite Splash Screen & Mode Transition Animation
+ * ========================================================= */
+:root[data-theme="dark"] .splash-screen,
+:root[data-theme="noite"] .splash-screen {
+  background: radial-gradient(circle at 50% 35%, #111a33 0%, #070b19 80%);
+}
+
+:root[data-theme="dark"] .splash-ic,
+:root[data-theme="noite"] .splash-ic {
+  background: #131c31;
+  border-color: rgba(148, 163, 184, 0.18);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme="dark"] .splash-logo,
+:root[data-theme="noite"] .splash-logo {
+  color: #f8fafc;
+}
+
+:root[data-theme="dark"] .splash-tagline,
+:root[data-theme="noite"] .splash-tagline {
+  color: #94a3b8;
+}
+
+:root[data-theme="tarde"] .splash-screen {
+  background: radial-gradient(circle at 50% 35%, #fffaf5 0%, #fff3e6 80%);
+}
+
+:root.theme-transitioning body,
+:root.theme-transitioning .topbar,
+:root.theme-transitioning .card,
+:root.theme-transitioning .bottom-nav,
+:root.theme-transitioning .splash-screen {
+  transition: background-color 0.75s cubic-bezier(0.22, 1, 0.36, 1), color 0.6s ease, border-color 0.6s ease !important;
+}
+
+/* Sleep Debt Banner & Weekly Custom Sleep Modal */
+.sleep-debt-banner {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.30);
+  color: #92400e;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.sleep-debt-banner strong {
+  display: block;
+  font-size: 12.5px;
+  margin-bottom: 2px;
+}
+
+:root[data-theme="dark"] .sleep-debt-banner,
+:root[data-theme="noite"] .sleep-debt-banner {
+  background: rgba(245, 158, 11, 0.10);
+  border-color: rgba(251, 191, 36, 0.28);
+  color: #fde68a;
+}
+
+.sleep-week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.sleep-week-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 2px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.sleep-week-day.enabled {
+  color: var(--text);
+  border-color: rgba(79, 70, 229, 0.35);
+}
+
+.sleep-week-day.selected {
+  background: #4f46e5;
+  border-color: #4f46e5;
+  color: #ffffff;
+}
+
+.sleep-week-day-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+
+.sleep-week-day.enabled .sleep-week-day-dot {
+  background: #10b981;
+  opacity: 1;
+}
+
+.sleep-week-day.selected .sleep-week-day-dot {
+  background: #ffffff;
 }

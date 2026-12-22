@@ -47,7 +47,85 @@ const ICONS = {
   zzz: `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h5l-5 6h5"/><path d="M11 11h5l-5 5h5"/><path d="M17 4h4l-4 4h4"/></svg>`
 };
 
-const SLEEP_GOAL_MINUTES = 480; // 8 horas
+const SLEEP_CONFIG_KEY = 'organiza_sleep_config_v1';
+
+function getDefaultSleepConfig() {
+  const customDays = {};
+  for (let d = 0; d < 7; d++) {
+    customDays[d] = { enabled: true, start: '23:00', end: '06:00' };
+  }
+  return {
+    minMinutes: 420,
+    mode: 'daily',
+    start: '23:00',
+    end: '06:00',
+    customDays
+  };
+}
+
+function getSleepConfig() {
+  try {
+    const raw = localStorage.getItem(SLEEP_CONFIG_KEY);
+    if (!raw) return getDefaultSleepConfig();
+    const parsed = JSON.parse(raw);
+    const def = getDefaultSleepConfig();
+    return {
+      ...def,
+      ...parsed,
+      minMinutes: Math.max(360, Math.min(720, Number(parsed.minMinutes) || 420)),
+      customDays: { ...def.customDays, ...(parsed.customDays || {}) }
+    };
+  } catch {
+    return getDefaultSleepConfig();
+  }
+}
+
+function saveSleepConfig(cfg) {
+  localStorage.setItem(SLEEP_CONFIG_KEY, JSON.stringify(cfg));
+}
+
+function getSleepGoalMinutes() {
+  return getSleepConfig().minMinutes;
+}
+
+function getSleepScheduleForDate(iso) {
+  const cfg = getSleepConfig();
+  const dow = parseISODate(iso).getDay();
+  if (cfg.mode === 'weekdays') {
+    const isWeekday = dow >= 1 && dow <= 5;
+    return { enabled: isWeekday, start: cfg.start || '23:00', end: cfg.end || '06:00' };
+  }
+  if (cfg.mode === 'custom') {
+    const dayCfg = cfg.customDays?.[dow] || { enabled: true, start: '23:00', end: '06:00' };
+    return { enabled: Boolean(dayCfg.enabled), start: dayCfg.start || '23:00', end: dayCfg.end || '06:00' };
+  }
+  return { enabled: true, start: cfg.start || '23:00', end: cfg.end || '06:00' };
+}
+
+function subtractMinutesFromHHMM(hhmm, mins) {
+  const total = ((hhmmToMin(hhmm || '23:00') - mins) % 1440 + 1440) % 1440;
+  const hh = String(Math.floor(total / 60)).padStart(2, '0');
+  const mm = String(total % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function getSleepDebtInfo(iso, allDays) {
+  const cfg = getSleepConfig();
+  const d = parseISODate(iso);
+  d.setDate(d.getDate() - 1);
+  const prevIso = toISODate(d);
+  const prevSched = getSleepScheduleForDate(prevIso);
+  if (!prevSched.enabled) return null;
+  const prevDay = allDays?.[prevIso];
+  if (!prevDay || !(prevDay.sleepSessions || []).length) return null;
+  const prevSleepMinutes = prevDay.sleepSessions.reduce((acc, s) => acc + (s.minutes || 0), 0);
+  if (prevSleepMinutes >= cfg.minMinutes) return null;
+  return {
+    debtMinutes: cfg.minMinutes - prevSleepMinutes,
+    prevSleepMinutes,
+    minMinutes: cfg.minMinutes
+  };
+}
 
 const MEAL_SCHEDULE = [
   { key: 'Café da manhã', time: '07:00' },
@@ -113,9 +191,11 @@ const COLOR_CHOICES = ['#ec4899', '#2563eb', '#10b981', '#f97316', '#8b5cf6', '#
 
 const AREAS = ['Acadêmico', 'Profissional', 'Pessoal', 'Financeiro'];
 
-const APP_VERSION = '59';
+const APP_VERSION = '69';
 const THEME_MODE_KEY = 'organiza_theme_mode_v1';
+const LAST_SEEN_THEME_KEY = 'organiza_last_seen_theme_v1';
 const NOTIF_RULES_KEY = 'organiza_notif_rules_v1';
+const NATIVE_CHANNEL_ID = 'pessoalagender_alerts';
 
 function getDefaultNotifRules() {
   return [
@@ -223,8 +303,12 @@ const state = {
   tab: 'hoje',
   calMode: 'mensal',
   calFilter: 'all',
-  themeMode: localStorage.getItem(THEME_MODE_KEY) || 'light',
-  themeTestOverride: null,
+  themeMode: (() => {
+    const saved = localStorage.getItem(THEME_MODE_KEY) || 'dia';
+    if (saved === 'light') return 'dia';
+    if (saved === 'dark') return 'noite';
+    return saved;
+  })(),
   selectedDate: toISODate(new Date()),
   daysCache: {},
   areasCache: {},
@@ -449,13 +533,14 @@ function calcDayStats(day) {
   const comerOk = mealsOk === MEALS.length;
 
   const sleepMinutes = (day.sleepSessions || []).reduce((acc, s) => acc + (s.minutes || 0), 0);
-  const sleepOk = sleepMinutes >= SLEEP_GOAL_MINUTES;
+  const goalMins = getSleepGoalMinutes();
+  const sleepOk = sleepMinutes >= goalMins;
 
   // Weighted daily score (total 36 pts)
   const habitPoints = HABITS.reduce((acc, h) => acc + (day.habits[h.key] ? h.points : 0), 0);
   const mealPoints = MEALS.reduce((acc, m) => acc + (day.meals[m.key] ? m.points : 0), 0);
   const waterPoints = Math.min(1, waterMl / 2000) * WATER_MAX_POINTS;
-  const sleepPoints = Math.min(1, sleepMinutes / SLEEP_GOAL_MINUTES) * SLEEP_MAX_POINTS;
+  const sleepPoints = Math.min(1, sleepMinutes / goalMins) * SLEEP_MAX_POINTS;
 
   const totalPoints = Math.round((habitPoints + mealPoints + waterPoints + sleepPoints) * 10) / 10;
   const pct = Math.min(100, Math.round((totalPoints / MAX_DAILY_POINTS) * 100));
@@ -529,6 +614,7 @@ function updateSleepHeaderBtn() {
 
 async function toggleSleepState() {
   const now = new Date();
+  const goalMins = getSleepGoalMinutes();
   if (!state.sleepState.isSleeping) {
     const targetDate = toISODate(now);
     state.sleepState = {
@@ -538,10 +624,10 @@ async function toggleSleepState() {
     };
     await saveSleepState();
     updateSleepHeaderBtn();
-    showToast('Modo sono ativado', `Registrando para ${formatDatePt(targetDate).main} (desde ${formatTimeShort(now.toISOString())}).`);
+    showToast('Modo sono ativado', `Contando sono desde ${formatTimeShort(now.toISOString())}.`);
   } else {
     const start = new Date(state.sleepState.startIso);
-    const targetDate = state.sleepState.targetDate || toISODate(start);
+    const targetDate = toISODate(now);
     const minutes = Math.max(1, Math.round((now - start) / 60000));
     const day = await getDay(targetDate);
     day.sleepSessions.push({
@@ -554,7 +640,7 @@ async function toggleSleepState() {
     await saveSleepState();
     updateSleepHeaderBtn();
     const total = day.sleepSessions.reduce((acc, s) => acc + (s.minutes || 0), 0);
-    const metaMsg = total >= SLEEP_GOAL_MINUTES ? 'Meta de 8h atingida!' : `Faltam ${formatDuration(SLEEP_GOAL_MINUTES - total)} para 8h.`;
+    const metaMsg = total >= goalMins ? 'Meta atingida!' : `Faltam ${formatDuration(goalMins - total)} para ${formatDuration(goalMins)}.`;
     showToast('Bom dia!', `${formatDuration(minutes)} salvos em ${formatDatePt(targetDate).main}. ${metaMsg}`);
   }
   render();
@@ -690,6 +776,15 @@ async function render() {
     state.animateView = false;
   }
 
+  if (state.navDir) {
+    const dirClass = state.navDir === 'next' ? 'nav-slide-next' : 'nav-slide-prev';
+    const targetEl = main.querySelector('.month-card, .week-strip-card') || main;
+    targetEl.classList.remove('nav-slide-next', 'nav-slide-prev');
+    void targetEl.offsetWidth;
+    targetEl.classList.add(dirClass);
+    state.navDir = null;
+  }
+
   renderModal();
   state.waterNewType = null;
   state.lastToggled = null;
@@ -708,8 +803,17 @@ async function render() {
 }
 
 async function renderDailyView(lockToToday = false) {
-  const day = await getDay(state.selectedDate);
+  const allDays = await getAllDays();
+  const day = allDays[state.selectedDate] || await getDay(state.selectedDate);
   const stats = calcDayStats(day);
+  const goalMins = getSleepGoalMinutes();
+  const todayIso = toISODate(new Date());
+  const isSleepingToday = state.sleepState.isSleeping && state.selectedDate === todayIso && state.sleepState.startIso;
+  const liveSleepMins = isSleepingToday
+    ? Math.max(0, Math.round((Date.now() - new Date(state.sleepState.startIso).getTime()) / 60000))
+    : 0;
+  const todaySched = getSleepScheduleForDate(state.selectedDate);
+  const debtInfo = getSleepDebtInfo(state.selectedDate, allDays);
   const dateLabel = formatDatePt(state.selectedDate);
   const leisureList = getAllLeisureItems();
   const waterPct = Math.min(100, Math.round((stats.waterMl / 2000) * 100));
@@ -843,20 +947,28 @@ async function renderDailyView(lockToToday = false) {
       <div class="card-header">
         <span class="card-title sleep-title">${ICONS.zzz} Noite de Sono</span>
         <span class="card-badge ${stats.sleepOk ? 'done' : ''}">
-          ${stats.sleepOk ? 'Meta 8h atingida' : `Faltam ${formatDuration(Math.max(0, SLEEP_GOAL_MINUTES - stats.sleepMinutes))}`}
+          ${stats.sleepOk ? `Meta ${formatDuration(goalMins)} atingida` : `Faltam ${formatDuration(Math.max(0, goalMins - stats.sleepMinutes))}`}
         </span>
       </div>
       <div class="sleep-main-row">
         <div>
           <div class="sleep-hours">${formatDuration(stats.sleepMinutes)}</div>
-          <span class="sleep-goal-label">Meta diária: 8h</span>
+          <span class="sleep-goal-label">Mínimo diário: ${formatDuration(goalMins)}${todaySched.enabled ? ` • ${todaySched.start}–${todaySched.end}` : ' • Dia livre'}</span>
         </div>
-        ${state.sleepState.isSleeping && state.sleepState.targetDate === state.selectedDate
-          ? `<span class="sleep-live-pill">${ICONS.zzz} Dormindo desde ${formatTimeShort(state.sleepState.startIso)}</span>`
+        ${isSleepingToday
+          ? `<span class="sleep-live-pill">${ICONS.zzz} Dormindo há <strong id="live-sleep-elapsed">${formatDuration(liveSleepMins)}</strong> (desde ${formatTimeShort(state.sleepState.startIso)})</span>`
           : ''}
       </div>
+      ${debtInfo ? `
+        <div class="sleep-debt-banner">
+          <strong>Déficit de ontem: -${formatDuration(debtInfo.debtMinutes)}</strong>
+          ${todaySched.enabled
+            ? `Dormiu ${formatDuration(debtInfo.prevSleepMinutes)} de ${formatDuration(debtInfo.minMinutes)}. Recomendação hoje: dormir às <strong>${subtractMinutesFromHHMM(todaySched.start, debtInfo.debtMinutes)}</strong> (em vez de ${todaySched.start}).`
+            : `Dormiu ${formatDuration(debtInfo.prevSleepMinutes)} de ${formatDuration(debtInfo.minMinutes)}. Hoje não há horário fixo — descanse para compensar.`}
+        </div>
+      ` : ''}
       <div class="sleep-progress-track">
-        <div class="sleep-progress-fill ${stats.sleepOk ? 'done' : ''}" style="width:${Math.min(100, Math.round((stats.sleepMinutes / SLEEP_GOAL_MINUTES) * 100))}%"></div>
+        <div class="sleep-progress-fill ${stats.sleepOk ? 'done' : ''}" style="width:${Math.min(100, Math.round((stats.sleepMinutes / goalMins) * 100))}%"></div>
       </div>
       ${(day.sleepSessions || []).length ? `
         <div class="sleep-sessions">
@@ -872,7 +984,7 @@ async function renderDailyView(lockToToday = false) {
       `}
       ${!stats.sleepOk ? `
         <button class="primary-cta" id="btn-complete-sleep" style="margin-top:10px;background:#4f46e5">
-          ${ICONS.check} Completar 8h (+${formatDuration(SLEEP_GOAL_MINUTES - stats.sleepMinutes)})
+          ${ICONS.check} Completar ${formatDuration(goalMins)} (+${formatDuration(goalMins - stats.sleepMinutes)})
         </button>
       ` : ''}
     </section>
@@ -918,6 +1030,7 @@ function bindDailyEvents(lockToToday = false) {
       const day = await getDay(state.selectedDate);
       day.reminders.splice(Number(btn.dataset.delDailyRem), 1);
       await saveDay(day);
+      showToast('Lembrete excluído', 'O lembrete foi removido do dia.');
       render();
     };
   });
@@ -978,8 +1091,9 @@ function bindDailyEvents(lockToToday = false) {
   if (completeSleepBtn) {
     completeSleepBtn.onclick = async () => {
       const day = await getDay(state.selectedDate);
+      const goalMins = getSleepGoalMinutes();
       const currentMins = (day.sleepSessions || []).reduce((acc, s) => acc + (s.minutes || 0), 0);
-      const remaining = Math.max(0, SLEEP_GOAL_MINUTES - currentMins);
+      const remaining = Math.max(0, goalMins - currentMins);
       if (remaining <= 0) return;
       const nowIso = new Date().toISOString();
       day.sleepSessions.push({
@@ -989,6 +1103,7 @@ function bindDailyEvents(lockToToday = false) {
         manual: true
       });
       await saveDay(day);
+      showToast('Sono completado', `Meta de ${formatDuration(goalMins)} registrada.`);
       render();
     };
   }
@@ -998,6 +1113,7 @@ function bindDailyEvents(lockToToday = false) {
       const day = await getDay(state.selectedDate);
       day.sleepSessions.splice(Number(btn.dataset.delSleep), 1);
       await saveDay(day);
+      showToast('Registro excluído', 'O registro de sono foi removido.');
       render();
     };
   });
@@ -1024,6 +1140,7 @@ function shiftDay(delta) {
   const d = parseISODate(state.selectedDate);
   d.setDate(d.getDate() + delta);
   state.selectedDate = toISODate(d);
+  state.navDir = delta >= 0 ? 'next' : 'prev';
   render();
 }
 
@@ -1060,17 +1177,21 @@ function getCalendarFilterItems() {
   ];
 }
 
-function dayMatchesFilter(dayData, filter) {
-  if (filter === 'all') return true;
-  if (!dayData) return false;
+function getDayFilterRatio(dayData, filter) {
+  if (filter === 'all') return 1;
+  if (!dayData) return 0;
   const st = calcDayStats(dayData);
-  if (filter === 'water') return st.waterMl > 0;
-  if (filter === 'meals') return st.mealsOk > 0;
-  if (filter === 'sleep') return st.sleepMinutes > 0;
-  if (filter === 'reminders') return (dayData.reminders || []).length > 0;
-  if (filter.startsWith('habit:')) return Boolean(dayData.habits?.[filter.slice(6)]);
-  if (filter.startsWith('leisure:')) return Boolean(dayData.leisure?.[filter.slice(8)]);
-  return true;
+  if (filter === 'water') return Math.min(1, st.waterMl / 2000);
+  if (filter === 'meals') return Math.min(1, st.mealsOk / MEALS.length);
+  if (filter === 'sleep') return Math.min(1, st.sleepMinutes / getSleepGoalMinutes());
+  if (filter === 'reminders') return (dayData.reminders || []).length > 0 ? 1 : 0;
+  if (filter.startsWith('habit:')) return dayData.habits?.[filter.slice(6)] ? 1 : 0;
+  if (filter.startsWith('leisure:')) return dayData.leisure?.[filter.slice(8)] ? 1 : 0;
+  return 1;
+}
+
+function dayMatchesFilter(dayData, filter) {
+  return getDayFilterRatio(dayData, filter) > 0;
 }
 
 function renderCalendarFilterBar() {
@@ -1120,15 +1241,18 @@ function renderWeeklyView(allDays) {
     const firstRem = dayData && dayData.reminders.length > 0 ? dayData.reminders[0] : null;
     const isSel = iso === state.selectedDate;
     const emptyClass = !st.hasAnyActivity && !firstRem ? 'empty-day' : '';
-    const matches = dayMatchesFilter(dayData, state.calFilter);
+    const ratio = getDayFilterRatio(dayData, state.calFilter);
+    const matches = ratio > 0;
     const filterDim = !matches ? 'filter-dim' : '';
     const showFilterIcon = activeMeta && matches;
+    const partialClass = activeMeta && matches && ratio < 1 ? 'partial-filter' : '';
+    const pctStyle = activeMeta && matches ? `style="--filter-pct:${ratio.toFixed(2)}"` : '';
 
     stripHtml.push(`
       <button class="week-day-pill ${isSel ? 'selected' : ''} ${emptyClass} ${filterDim}" data-week-day="${iso}" data-drop-date="${iso}">
         <span class="wd-name">${weekNames[i]}</span>
         <span class="wd-circle-wrap">
-          <span class="cal-day lvl-${st.heatLevel} ${st.isPerfect ? 'perfect' : ''} ${iso === todayIso ? 'today' : ''}">
+          <span class="cal-day lvl-${st.heatLevel} ${st.isPerfect ? 'perfect' : ''} ${iso === todayIso ? 'today' : ''} ${partialClass}" ${pctStyle}>
             ${showFilterIcon
               ? `<span class="cal-day-filter-icon">${ICONS[activeMeta.icon] || ICONS.sparkles}</span>`
               : `<span class="cal-day-num">${cur.getDate()}</span>`}
@@ -1183,7 +1307,7 @@ function renderWeeklyView(allDays) {
       filterKey: 'sleep',
       label: 'Sono',
       title: selStats.sleepMinutes > 0 ? `${formatDuration(selStats.sleepMinutes)} dormidos` : 'Sem registro de sono',
-      sub: selStats.sleepOk ? 'Meta de 8h atingida' : selStats.sleepMinutes > 0 ? `Faltam ${formatDuration(SLEEP_GOAL_MINUTES - selStats.sleepMinutes)} para 8h` : 'Use o botão Sol / Zzz no cabeçalho',
+      sub: selStats.sleepOk ? `Meta de ${formatDuration(getSleepGoalMinutes())} atingida` : selStats.sleepMinutes > 0 ? `Faltam ${formatDuration(getSleepGoalMinutes() - selStats.sleepMinutes)} para ${formatDuration(getSleepGoalMinutes())}` : 'Use o botão Sol / Zzz no cabeçalho',
       color: selStats.sleepOk ? '#10b981' : '#4f46e5',
       icon: 'zzz',
       status: selStats.sleepOk ? 'done' : selStats.sleepMinutes > 0 ? 'partial' : 'empty'
@@ -1435,13 +1559,16 @@ function renderMonthlyView(allDays) {
       iso === todayIso ? 'today' : ''
     ].filter(Boolean).join(' ');
 
-    const matches = !isOtherMonth && dayMatchesFilter(day, state.calFilter);
+    const ratio = !isOtherMonth ? getDayFilterRatio(day, state.calFilter) : 0;
+    const matches = !isOtherMonth && ratio > 0;
     const filterDim = !isOtherMonth && !matches ? 'filter-dim' : '';
     const showFilterIcon = activeMeta && matches;
+    const partialClass = activeMeta && matches && ratio < 1 ? 'partial-filter' : '';
+    const pctStyle = activeMeta && matches ? `style="--filter-pct:${ratio.toFixed(2)}"` : '';
 
     cells.push(`
       <div class="cal-day-wrap ${filterDim}" data-drop-date="${iso}">
-        <button class="${classes}" data-month-day="${iso}">
+        <button class="${classes} ${partialClass}" ${pctStyle} data-month-day="${iso}">
           ${showFilterIcon
             ? `<span class="cal-day-filter-icon">${ICONS[activeMeta.icon] || ICONS.sparkles}</span>`
             : `<span class="cal-day-num">${cellDate.getDate()}</span>`}
@@ -1613,6 +1740,7 @@ function bindCalendarEvents() {
       d.setDate(1);
       d.setMonth(d.getMonth() - 1);
       state.selectedDate = toISODate(d);
+      state.navDir = 'prev';
       render();
     };
     nextM.onclick = () => {
@@ -1620,6 +1748,7 @@ function bindCalendarEvents() {
       d.setDate(1);
       d.setMonth(d.getMonth() + 1);
       state.selectedDate = toISODate(d);
+      state.navDir = 'next';
       render();
     };
   }
@@ -1695,6 +1824,7 @@ function bindAreasEvents() {
       const area = await getArea(name);
       area.items.push({ text, done: false });
       await saveArea(area);
+      showToast('Item adicionado', `"${text}" salvo em ${name}.`);
       render();
     };
   });
@@ -1713,9 +1843,8 @@ function getFluidThemeByHour(hour = new Date().getHours()) {
 }
 
 function getEffectiveTheme() {
-  if (state.themeTestOverride) return state.themeTestOverride;
   if (state.themeMode === 'fluid') return getFluidThemeByHour();
-  return state.themeMode || 'light';
+  return state.themeMode || 'dia';
 }
 
 let starRafId = null;
@@ -1810,8 +1939,7 @@ function syncStarlight(theme) {
   starRafId = requestAnimationFrame(tick);
 }
 
-function applyTheme() {
-  const theme = getEffectiveTheme();
+function setThemeInstant(theme) {
   document.documentElement.setAttribute('data-theme', theme);
   const metaColorMap = {
     light: '#f4f6fb',
@@ -1823,6 +1951,35 @@ function applyTheme() {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', metaColorMap[theme] || '#f4f6fb');
   syncStarlight(theme);
+}
+
+function triggerThemeMorph(fromTheme, toTheme) {
+  setThemeInstant(fromTheme);
+  document.documentElement.classList.add('theme-transitioning');
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      setThemeInstant(toTheme);
+      localStorage.setItem(LAST_SEEN_THEME_KEY, toTheme);
+    });
+  });
+
+  setTimeout(() => {
+    document.documentElement.classList.remove('theme-transitioning');
+  }, 850);
+}
+
+function applyTheme(allowTransition = false) {
+  const targetTheme = getEffectiveTheme();
+  const lastSeen = localStorage.getItem(LAST_SEEN_THEME_KEY);
+
+  if (allowTransition && lastSeen && lastSeen !== targetTheme) {
+    triggerThemeMorph(lastSeen, targetTheme);
+    return;
+  }
+
+  localStorage.setItem(LAST_SEEN_THEME_KEY, targetTheme);
+  setThemeInstant(targetTheme);
 }
 
 async function renderConfigView() {
@@ -1840,39 +1997,53 @@ async function renderConfigView() {
     : ('Notification' in window ? Notification.permission : 'unsupported');
   const log = getNotifLog();
   const effective = getEffectiveTheme();
-  const themeNames = {
-    light: 'Modo Claro',
-    dark: 'Modo Escuro',
-    dia: 'Tema Dia (05h–15h)',
-    tarde: 'Tema Tarde (15h–19h)',
-    noite: 'Tema Noite (19h–05h)'
-  };
+  const isFluid = state.themeMode === 'fluid';
 
   return `
     <section class="card">
       <div class="card-header">
         <span class="card-title">${ICONS.sun} Aparência e Tema</span>
-        <span class="card-badge">${themeNames[effective] || effective}</span>
+        <button class="config-fluid-btn ${isFluid ? 'active' : ''}" id="cfg-toggle-fluid" type="button" title="Modo Fluido: ${isFluid ? 'Ativado' : 'Desativado'}" aria-label="Modo Fluido: ${isFluid ? 'Ativado' : 'Desativado'}">
+          ${ICONS.sparkles}
+          <span class="fluid-label">Fluido<span class="fluid-state">: ${isFluid ? 'Ativado' : 'Desativado'}</span></span>
+        </button>
       </div>
 
       <div class="config-mode-grid">
-        <button class="config-mode-btn ${!state.themeTestOverride && state.themeMode === 'light' ? 'active' : ''}" data-theme-mode="light">
+        <button class="config-mode-btn ${effective === 'dia' ? 'active' : ''}" data-theme-mode="dia" ${isFluid ? 'disabled' : ''}>
           ${ICONS.sun}
-          <span>Claro</span>
+          <span>Dia</span>
         </button>
-        <button class="config-mode-btn ${!state.themeTestOverride && state.themeMode === 'dark' ? 'active' : ''}" data-theme-mode="dark">
+        <button class="config-mode-btn ${effective === 'tarde' ? 'active' : ''}" data-theme-mode="tarde" ${isFluid ? 'disabled' : ''}>
+          ${ICONS.sun}
+          <span>Tarde</span>
+        </button>
+        <button class="config-mode-btn ${effective === 'noite' ? 'active' : ''}" data-theme-mode="noite" ${isFluid ? 'disabled' : ''}>
           ${ICONS.moon}
-          <span>Escuro</span>
-        </button>
-        <button class="config-mode-btn ${!state.themeTestOverride && state.themeMode === 'fluid' ? 'active' : ''}" data-theme-mode="fluid">
-          ${ICONS.sparkles}
-          <span>Fluido</span>
+          <span>Noite</span>
         </button>
       </div>
 
       <p style="font-size:11.5px;color:var(--muted);margin-top:8px">
-        O modo <strong>Fluido</strong> muda as cores automaticamente conforme o horário (Dia 05h–15h, Tarde 15h–19h, Noite 19h–05h).
+        ${isFluid
+          ? 'Modo <strong>Fluido</strong> ativado: o tema muda automaticamente conforme o horário do dia. Desative para escolher manualmente.'
+          : 'Modo <strong>Fluido</strong> desativado: escolha livremente entre Dia, Tarde ou Noite.'}
       </p>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <span class="card-title">${ICONS.zzz} Horário e Meta de Sono</span>
+        <span class="card-badge">${formatDuration(getSleepConfig().minMinutes)} mín.</span>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:10px">
+        ${(() => {
+          const sc = getSleepConfig();
+          const modeLabel = sc.mode === 'daily' ? 'Todos os dias' : sc.mode === 'weekdays' ? 'Dias úteis (Seg–Sex)' : 'Personalizado por dia';
+          return `${modeLabel}${sc.mode !== 'custom' ? ` • ${sc.start} às ${sc.end}` : ''}`;
+        })()}
+      </p>
+      <button class="secondary-cta" id="cfg-edit-sleep" style="width:100%">Configurar horário e meta de sono</button>
     </section>
 
     <section class="card">
@@ -1918,20 +2089,59 @@ async function renderConfigView() {
         </div>
       ` : '<p style="font-size:12px;color:var(--muted)">Nenhum alerta disparado ainda.</p>'}
     </section>
+
+    <section class="card">
+      <div class="card-header">
+        <span class="card-title">${ICONS.bookmark} Backup e Dados</span>
+        <span class="card-badge">v${APP_VERSION}</span>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:10px">
+        Seus registros são salvos localmente no aparelho. Exporte um backup caso mude de aparelho ou navegador.
+      </p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="secondary-cta" id="cfg-export-backup">Exportar backup</button>
+        <button class="secondary-cta" id="cfg-import-backup">Restaurar backup</button>
+        <input type="file" id="cfg-import-file" accept=".json,application/json" style="display:none" />
+      </div>
+    </section>
   `;
 }
 
 function bindConfigEvents() {
+  const fluidBtn = document.getElementById('cfg-toggle-fluid');
+  if (fluidBtn) {
+    fluidBtn.onclick = () => {
+      haptic(8);
+      if (state.themeMode === 'fluid') {
+        state.themeMode = getFluidThemeByHour();
+      } else {
+        state.themeMode = 'fluid';
+      }
+      localStorage.setItem(THEME_MODE_KEY, state.themeMode);
+      applyTheme(true);
+      render();
+    };
+  }
+
   document.querySelectorAll('[data-theme-mode]').forEach((btn) => {
     btn.onclick = () => {
+      if (state.themeMode === 'fluid') return;
       haptic(8);
-      state.themeTestOverride = null;
       state.themeMode = btn.dataset.themeMode;
       localStorage.setItem(THEME_MODE_KEY, state.themeMode);
-      applyTheme();
+      applyTheme(true);
       render();
     };
   });
+
+  const editSleepBtn = document.getElementById('cfg-edit-sleep');
+  if (editSleepBtn) {
+    editSleepBtn.onclick = () => {
+      haptic(8);
+      state.modal = { type: 'sleep-schedule' };
+      renderModal();
+    };
+  }
 
   const reqBtn = document.getElementById('cfg-req-notif-perm');
   if (reqBtn) {
@@ -1984,6 +2194,60 @@ function bindConfigEvents() {
       haptic(8);
       state.modal = { type: 'edit-notif-rule', ruleId: null };
       renderModal();
+    };
+  }
+
+  const exportBtn = document.getElementById('cfg-export-backup');
+  if (exportBtn) {
+    exportBtn.onclick = async () => {
+      const allDays = await getAllDays();
+      const areaEntries = {};
+      for (const name of AREAS) {
+        areaEntries[name] = await getArea(name);
+      }
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        days: allDays,
+        areas: areaEntries,
+        notifRules: getNotifRules(),
+        themeMode: state.themeMode
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `pessoalagender-backup-${toISODate(new Date())}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup exportado', 'Arquivo JSON salvo com seus dados.');
+    };
+  }
+
+  const importBtn = document.getElementById('cfg-import-backup');
+  const importFile = document.getElementById('cfg-import-file');
+  if (importBtn && importFile) {
+    importBtn.onclick = () => importFile.click();
+    importFile.onchange = async () => {
+      const file = importFile.files?.[0];
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        if (data.days && typeof data.days === 'object') {
+          for (const d of Object.values(data.days)) {
+            if (d?.date) await saveDay(d);
+          }
+        }
+        if (data.areas && typeof data.areas === 'object') {
+          for (const [name, areaObj] of Object.entries(data.areas)) {
+            if (areaObj) await saveArea({ ...areaObj, name });
+          }
+        }
+        if (Array.isArray(data.notifRules)) saveNotifRules(data.notifRules);
+        showToast('Backup restaurado', 'Todos os seus registros foram importados.');
+        render();
+      } catch {
+        showToast('Erro no backup', 'Arquivo JSON inválido.');
+      }
     };
   }
 }
@@ -2100,6 +2364,7 @@ async function renderModal() {
       state.customLeisure.push({ key, label: name, icon: draftLeisureIcon, color: draftLeisureColor });
       await saveLeisureSettings();
       state.modal = null;
+      showToast('Lazer criado', `"${name}" foi adicionado.`);
       render();
     };
     return;
@@ -2261,6 +2526,7 @@ async function renderModal() {
         const d = await getDay(dateStr);
         d.reminders.splice(Number(btn.dataset.delModalRem), 1);
         await saveDay(d);
+        showToast('Lembrete excluído', 'O lembrete foi removido.');
         render();
       };
     });
@@ -2297,6 +2563,7 @@ async function renderModal() {
         await saveDay(d);
         state.modal.showRemForm = false;
         checkAndFireNotifications();
+        showToast('Lembrete salvo', `"${text}" agendado para ${formatDatePt(dateStr).main}.`);
         render();
       };
     }
@@ -2304,10 +2571,176 @@ async function renderModal() {
     document.getElementById('btn-modal-open-daily').onclick = () => {
       state.selectedDate = dateStr;
       state.modal = null;
-      state.tab = 'hoje';
-      document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.tab === 'hoje'));
+      state.tab = 'calendario';
+      state.calMode = 'diario';
+      state.animateView = true;
+      document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.tab === 'calendario'));
       render();
     };
+  }
+
+  if (state.modal.type === 'sleep-schedule') {
+    const cfg = getSleepConfig();
+    const weekNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    const draft = JSON.parse(JSON.stringify(cfg));
+    let selectedDow = state.sleepModalDow ?? new Date().getDay();
+
+    container.innerHTML = `
+      <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal-sheet">
+          <div class="modal-header">
+            <h2 class="modal-title">Horário e Meta de Sono</h2>
+            <button class="modal-close" id="modal-close">${ICONS.x}</button>
+          </div>
+
+          <div>
+            <label class="field-label">Mínimo de sono por noite (mín. 7h)</label>
+            <div style="display:flex;align-items:center;gap:10px">
+              <input class="field-input" id="ss-min-hours" type="number" step="0.5" min="7" max="12" value="${(draft.minMinutes / 60).toFixed(1).replace('.0', '')}" />
+              <span id="ss-min-label" style="font-size:12px;color:var(--muted);white-space:nowrap">horas (${formatDuration(draft.minMinutes)})</span>
+            </div>
+          </div>
+
+          <div>
+            <label class="field-label">Frequência semanal</label>
+            <div class="segmented">
+              <button type="button" class="seg-btn ${draft.mode === 'daily' ? 'active' : ''}" data-ss-mode="daily">Todos os dias</button>
+              <button type="button" class="seg-btn ${draft.mode === 'weekdays' ? 'active' : ''}" data-ss-mode="weekdays">Dias úteis</button>
+              <button type="button" class="seg-btn ${draft.mode === 'custom' ? 'active' : ''}" data-ss-mode="custom">Personalizado</button>
+            </div>
+          </div>
+
+          <div id="ss-body"></div>
+
+          <button class="primary-cta blue" id="ss-save">Salvar horário de sono</button>
+        </div>
+      </div>
+    `;
+
+    const renderSleepBody = () => {
+      const bodyEl = document.getElementById('ss-body');
+      if (!bodyEl) return;
+      const dayCfg = draft.customDays[selectedDow] || { enabled: true, start: '23:00', end: '06:00' };
+
+      if (draft.mode !== 'custom') {
+        bodyEl.innerHTML = `
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div>
+              <label class="field-label">Dormir às</label>
+              <input class="field-input" id="ss-start" type="time" value="${escapeHtml(draft.start)}" />
+            </div>
+            <div>
+              <label class="field-label">Acordar às</label>
+              <input class="field-input" id="ss-end" type="time" value="${escapeHtml(draft.end)}" />
+            </div>
+          </div>
+          <p style="font-size:11.5px;color:var(--muted);margin-top:8px">
+            ${draft.mode === 'weekdays'
+              ? 'Aplicado de Segunda a Sexta. No fim de semana o déficit apenas avisa na aba Sono.'
+              : 'Aplicado todos os dias da semana.'}
+          </p>
+        `;
+        const startIn = document.getElementById('ss-start');
+        const endIn = document.getElementById('ss-end');
+        if (startIn) startIn.oninput = () => { draft.start = startIn.value || '23:00'; };
+        if (endIn) endIn.oninput = () => { draft.end = endIn.value || '06:00'; };
+        return;
+      }
+
+      bodyEl.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div>
+            <label class="field-label">Toque no dia para personalizar</label>
+            <div class="sleep-week-strip">
+              ${weekNames.map((wName, idx) => {
+                const dc = draft.customDays[idx] || { enabled: true };
+                return `
+                  <button type="button" class="sleep-week-day ${dc.enabled ? 'enabled' : ''} ${selectedDow === idx ? 'selected' : ''}" data-ss-dow="${idx}">
+                    <span>${wName}</span>
+                    <span class="sleep-week-day-dot"></span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <div style="padding:10px 12px;border-radius:14px;background:var(--surface-2);border:1px solid var(--border);display:flex;flex-direction:column;gap:8px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <strong style="font-size:13px">${weekNames[selectedDow]}</strong>
+              <button type="button" class="cal-filter-clear" id="ss-day-toggle" style="${dayCfg.enabled ? 'background:#10b981;color:#fff' : ''}">
+                ${dayCfg.enabled ? 'Ativo' : 'Dia livre'}
+              </button>
+            </div>
+            ${dayCfg.enabled ? `
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <div>
+                  <label class="field-label">Dormir às</label>
+                  <input class="field-input" id="ss-day-start" type="time" value="${escapeHtml(dayCfg.start)}" />
+                </div>
+                <div>
+                  <label class="field-label">Acordar às</label>
+                  <input class="field-input" id="ss-day-end" type="time" value="${escapeHtml(dayCfg.end)}" />
+                </div>
+              </div>
+            ` : '<p style="font-size:11.5px;color:var(--muted)">Sem horário fixo neste dia.</p>'}
+          </div>
+        </div>
+      `;
+
+      document.querySelectorAll('[data-ss-dow]').forEach((b) => {
+        b.onclick = () => {
+          selectedDow = Number(b.dataset.ssDow);
+          state.sleepModalDow = selectedDow;
+          renderSleepBody();
+        };
+      });
+
+      const dayTog = document.getElementById('ss-day-toggle');
+      if (dayTog) {
+        dayTog.onclick = () => {
+          draft.customDays[selectedDow].enabled = !draft.customDays[selectedDow].enabled;
+          renderSleepBody();
+        };
+      }
+
+      const dStart = document.getElementById('ss-day-start');
+      const dEnd = document.getElementById('ss-day-end');
+      if (dStart) dStart.oninput = () => { draft.customDays[selectedDow].start = dStart.value || '23:00'; };
+      if (dEnd) dEnd.oninput = () => { draft.customDays[selectedDow].end = dEnd.value || '06:00'; };
+    };
+
+    document.getElementById('modal-backdrop').onclick = (e) => {
+      if (e.target.id === 'modal-backdrop') { state.modal = null; renderModal(); }
+    };
+    document.getElementById('modal-close').onclick = () => { state.modal = null; renderModal(); };
+
+    document.getElementById('ss-min-hours').oninput = (e) => {
+      const hrs = Math.max(7, Math.min(12, Number(e.target.value) || 7));
+      draft.minMinutes = Math.round(hrs * 60);
+      const lbl = document.getElementById('ss-min-label');
+      if (lbl) lbl.textContent = `horas (${formatDuration(draft.minMinutes)})`;
+    };
+
+    const modeBtns = document.querySelectorAll('[data-ss-mode]');
+    modeBtns.forEach((b) => {
+      b.onclick = () => {
+        if (draft.mode === b.dataset.ssMode) return;
+        draft.mode = b.dataset.ssMode;
+        modeBtns.forEach((x) => x.classList.toggle('active', x === b));
+        renderSleepBody();
+      };
+    });
+
+    document.getElementById('ss-save').onclick = () => {
+      draft.minMinutes = Math.max(420, draft.minMinutes);
+      saveSleepConfig(draft);
+      state.modal = null;
+      showToast('Sono configurado', 'Horário e meta mínima salvos.');
+      render();
+    };
+
+    renderSleepBody();
+    return;
   }
 
   if (state.modal.type === 'edit-notif-rule') {
@@ -2522,6 +2955,7 @@ async function renderModal() {
         const nextRules = getNotifRules().filter((r) => r.id !== rule.id);
         saveNotifRules(nextRules);
         state.modal = null;
+        showToast('Notificação excluída', 'A notificação personalizada foi removida.');
         render();
       };
     }
@@ -2531,12 +2965,14 @@ async function renderModal() {
       toggleEnabledBtn.onclick = () => {
         const all = getNotifRules();
         const idx = all.findIndex((r) => r.id === rule.id);
+        const nextState = !rule.enabled;
         if (idx >= 0) {
-          all[idx] = { ...all[idx], enabled: !rule.enabled };
+          all[idx] = { ...all[idx], enabled: nextState };
           saveNotifRules(all);
         }
         state.modal = null;
         void checkAndFireNotifications();
+        showToast(nextState ? 'Notificação ativada' : 'Notificação desativada', `"${rule.title}" atualizada.`);
         render();
       };
     }
@@ -2586,6 +3022,7 @@ async function renderModal() {
       saveNotifRules(all);
       state.modal = null;
       void checkAndFireNotifications();
+      showToast('Notificação salva', `"${updated.title}" atualizada.`);
       render();
     };
     return;
@@ -2825,10 +3262,30 @@ function stableNotifId(str) {
   return Math.abs(hash) % 2147483000 || 1;
 }
 
+let nativeChannelReady = false;
+
+async function ensureNativeNotifChannel(ln) {
+  if (nativeChannelReady || !ln?.createChannel) return;
+  try {
+    await ln.createChannel({
+      id: NATIVE_CHANNEL_ID,
+      name: 'Alertas PessoalAgender',
+      description: 'Lembretes, água, refeições e hábitos',
+      importance: 5,
+      visibility: 1,
+      sound: 'default',
+      vibration: true,
+      lights: true
+    });
+    nativeChannelReady = true;
+  } catch {}
+}
+
 async function syncNativeScheduledNotifications() {
   const ln = getNativeLocalNotifications();
   if (!ln) return;
   try {
+    await ensureNativeNotifChannel(ln);
     const perm = await ln.checkPermissions();
     state.nativeNotifPerm = perm?.display === 'granted' ? 'granted' : perm?.display === 'denied' ? 'denied' : 'default';
     if (state.nativeNotifPerm !== 'granted') return;
@@ -2855,6 +3312,7 @@ async function syncNativeScheduledNotifications() {
         id: stableNotifId(key),
         title,
         body,
+        channelId: NATIVE_CHANNEL_ID,
         schedule: { at: atDate, allowWhileIdle: true },
         smallIcon: 'ic_stat_pessoalagender',
         iconColor: '#312E81'
@@ -2926,6 +3384,7 @@ async function fireNativeNotification(id, title, body) {
   const ln = getNativeLocalNotifications();
   if (ln) {
     try {
+      await ensureNativeNotifChannel(ln);
       const perm = await ln.checkPermissions();
       if (perm?.display === 'granted') {
         await ln.schedule({
@@ -2933,6 +3392,7 @@ async function fireNativeNotification(id, title, body) {
             id: stableNotifId(id),
             title,
             body,
+            channelId: NATIVE_CHANNEL_ID,
             schedule: { at: new Date(Date.now() + 500) },
             smallIcon: 'ic_stat_pessoalagender',
             iconColor: '#312E81'
@@ -3154,7 +3614,10 @@ if (splashEl) {
 }
 
 (async () => {
-  applyTheme();
+  applyTheme(true);
+  if (navigator.storage?.persist) {
+    void navigator.storage.persist().catch(() => {});
+  }
   updateNetworkStatus();
   await loadSettings();
   updateSleepHeaderBtn();
@@ -3163,7 +3626,12 @@ if (splashEl) {
   void checkAndFireNotifications();
   setTimeout(() => { void checkAppUpdate(false); }, 2500);
   setInterval(() => {
-    if (state.themeMode === 'fluid' && !state.themeTestOverride) applyTheme();
+    const liveEl = document.getElementById('live-sleep-elapsed');
+    if (liveEl && state.sleepState.isSleeping && state.sleepState.startIso) {
+      const mins = Math.max(0, Math.round((Date.now() - new Date(state.sleepState.startIso).getTime()) / 60000));
+      liveEl.textContent = formatDuration(mins);
+    }
+    if (state.themeMode === 'fluid') applyTheme(true);
     void checkAndFireNotifications();
-  }, 30000);
+  }, 15000);
 })();
